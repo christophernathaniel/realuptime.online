@@ -56,6 +56,9 @@ return Application::configure(basePath: dirname(__DIR__))
             }
 
             return Inertia::render('errors/not-found', [
+                // Unmatched URLs can reach this handler before the web middleware shares page props.
+                'auth' => Inertia::getShared('auth', ['user' => null]),
+                'appUrl' => config('app.url'),
                 'canRegister' => Route::has('register'),
             ])->toResponse($request)->setStatusCode(404);
         });

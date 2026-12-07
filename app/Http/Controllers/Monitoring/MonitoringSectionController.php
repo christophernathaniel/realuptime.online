@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Monitoring;
 use App\Http\Controllers\Controller;
 use App\Services\Monitoring\MonitorPresenter;
 use App\Support\WorkspaceResolver;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -16,11 +17,26 @@ class MonitoringSectionController extends Controller
         protected WorkspaceResolver $workspaces,
     ) {}
 
+    public function monitorOptions(Request $request): JsonResponse
+    {
+        $input = $request->validate([
+            'monitor_query' => ['nullable', 'string', 'max:255'],
+            'monitor_page' => ['sometimes', 'integer', 'min:1', 'max:1000000'],
+        ]);
+
+        return response()->json($this->presenter->searchMonitorOptions(
+            $this->workspaces->current($request),
+            trim($input['monitor_query'] ?? ''),
+            (int) ($input['monitor_page'] ?? 1),
+        ));
+    }
+
     public function incidents(Request $request): Response
     {
         return Inertia::render('monitoring/incidents', $this->presenter->incidents(
             $this->workspaces->current($request),
             max(1, $request->integer('page', 1)),
+            $request->string('status')->toString(),
         ));
     }
 

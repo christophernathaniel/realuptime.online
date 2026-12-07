@@ -94,3 +94,29 @@ it('rejects expired workspace invitation tokens', function () {
     $this->post("/workspace-invitations/{$membership->token}")
         ->assertNotFound();
 });
+
+it('falls back to the personal workspace when a selected membership has been revoked', function () {
+    $member = User::factory()->create();
+    $owner = User::factory()->premium()->create();
+    $owner->monitors()->create(['name' => 'Shared monitor', 'type' => Monitor::TYPE_HTTP]);
+    WorkspaceMembership::query()->create([
+        'owner_user_id' => $owner->id,
+        'member_user_id' => $member->id,
+        'invited_by_user_id' => $owner->id,
+        'invited_email' => $member->email,
+        'token' => (string) Str::uuid(),
+        'invited_at' => now()->subDays(3),
+        'accepted_at' => now()->subDays(2),
+        'revoked_at' => now()->subDay(),
+    ]);
+
+    $this->actingAs($member)->withSession(['workspace_owner_id' => $owner->id])
+        ->get('/monitors')->assertOk()
+        ->assertSessionHas('workspace_owner_id', $member->id)
+        ->assertInertia(fn ($page) => $page
+            ->where('workspace.current.id', $member->id)
+            ->has('workspace.available', 1)
+            ->has('monitors', 0));
+
+    $this->post('/workspaces/switch', ['owner_id' => $owner->id])->assertForbidden();
+});

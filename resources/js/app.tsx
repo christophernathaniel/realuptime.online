@@ -1,32 +1,34 @@
 import { createInertiaApp } from '@inertiajs/react';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 import '../css/app.css';
 import { initializeTheme } from '@/hooks/use-appearance';
-
-const appName = import.meta.env.VITE_APP_NAME || 'RealUptime';
+import { pageTitle } from '@/lib/page-title';
 
 createInertiaApp({
-    title: (title) => (title ? `${title} - ${appName}` : appName),
+    title: pageTitle,
     resolve: (name) =>
         resolvePageComponent(
             `./pages/${name}.tsx`,
             import.meta.glob('./pages/**/*.tsx'),
         ),
     setup({ el, App, props }) {
-        const root = createRoot(el);
-
-        root.render(
+        const app = (
             <StrictMode>
                 <App {...props} />
-            </StrictMode>,
+            </StrictMode>
         );
+
+        if (el.hasChildNodes()) {
+            hydrateRoot(el, app);
+        } else {
+            createRoot(el).render(app);
+        }
     },
     progress: {
-        color: '#3ee072',
+        color: '#11738b',
     },
 });
 
-// This will set light / dark mode on load...
 initializeTheme();

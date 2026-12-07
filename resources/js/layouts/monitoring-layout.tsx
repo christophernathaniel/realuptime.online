@@ -1,30 +1,41 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
     Activity,
-    BriefcaseBusiness,
-    BellRing,
     Cable,
+    Check,
     ChevronDown,
+    ChevronsUpDown,
     CreditCard,
     KeyRound,
-    Lock,
+    Layers3,
+    LockKeyhole,
     LogOut,
-    Menu,
+    MonitorSmartphone,
+    Palette,
+    Plus,
     RadioTower,
     Settings,
     ShieldAlert,
     ShieldCheck,
     Users,
     Wrench,
-    X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { PropsWithChildren } from 'react';
 import AppLogoIcon from '@/components/app-logo-icon';
+import { ConfirmationHost } from '@/components/monitoring/confirm-action';
+import WorkspaceJump from '@/components/monitoring/workspace-jump';
+import type { WorkspaceDestination } from '@/components/monitoring/workspace-jump';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogTitle,
+    DialogTrigger,
+} from '@/components/ui/dialog';
 import {
     DropdownMenu,
     DropdownMenuContent,
-    DropdownMenuGroup,
     DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuSeparator,
@@ -34,55 +45,50 @@ import { cn } from '@/lib/utils';
 import type { Auth } from '@/types/auth';
 
 const navigation = [
-    { label: 'Checks', href: '/monitors', icon: Activity, requiresPaid: false },
+    { label: 'Monitors', href: '/monitors', icon: Activity, paid: false },
+    { label: 'Incidents', href: '/incidents', icon: ShieldAlert, paid: true },
     {
-        label: 'Event log',
-        href: '/incidents',
-        icon: ShieldAlert,
-        requiresPaid: true,
-    },
-    {
-        label: 'Status hub',
+        label: 'Status pages',
         href: '/status-pages',
         icon: RadioTower,
-        requiresPaid: true,
+        paid: true,
     },
-    {
-        label: 'Change windows',
-        href: '/maintenance',
-        icon: Wrench,
-        requiresPaid: true,
-    },
-    {
-        label: 'Workspace access',
-        href: '/team-members',
-        icon: Users,
-        requiresPaid: true,
-    },
-    {
-        label: 'Automation & API',
-        href: '/integrations',
-        icon: Cable,
-        requiresPaid: true,
-    },
+    { label: 'Maintenance', href: '/maintenance', icon: Wrench, paid: true },
+    { label: 'Team', href: '/team-members', icon: Users, paid: true },
+    { label: 'Integrations', href: '/integrations', icon: Cable, paid: true },
 ];
-
 const accountLinks = [
+    { label: 'Profile', href: '/settings/profile', icon: Settings },
     { label: 'Membership', href: '/settings/membership', icon: CreditCard },
-    { label: 'Profile settings', href: '/settings/profile', icon: Settings },
     { label: 'Password', href: '/settings/password', icon: KeyRound },
     {
-        label: 'Two-factor auth',
+        label: 'Two-factor authentication',
         href: '/settings/two-factor',
         icon: ShieldCheck,
     },
-    { label: 'Sessions', href: '/settings/sessions', icon: Users },
+    { label: 'Sessions', href: '/settings/sessions', icon: MonitorSmartphone },
+    { label: 'Appearance', href: '/settings/appearance', icon: Palette },
 ];
+const adminLink = {
+    label: 'Platform admin',
+    href: '/admin/users',
+    icon: ShieldCheck,
+};
+const newMonitor = {
+    label: 'New monitor',
+    href: '/monitors/create',
+    icon: Plus,
+};
 
-type WorkspaceMembership = {
+type Workspace = {
+    id: number;
+    name: string;
+    email: string;
+    isPersonal: boolean;
+};
+type Membership = {
     plan: string;
     planLabel: string;
-    priceLabel: string;
     monitorLimit: number;
     monitorLimitLabel: string;
     monitorCount: number;
@@ -90,432 +96,421 @@ type WorkspaceMembership = {
     advancedFeaturesUnlocked: boolean;
     manageUrl: string | null;
 };
-
-type WorkspaceSummary = {
-    id: number;
-    name: string;
-    email: string;
-    isPersonal: boolean;
-};
-
 type WorkspaceState = {
-    current: WorkspaceSummary & {
-        membership?: WorkspaceMembership;
-    };
-    available?: WorkspaceSummary[];
-} | null;
-
-type SidebarContentProps = {
-    user: Auth['user'];
-    pathname: string;
-    workspace?: WorkspaceState;
-    workspaceMembership?: WorkspaceMembership;
-    advancedSectionsLocked: boolean;
-    availableWorkspaces: WorkspaceSummary[];
-    initials: string;
-    onNavigate?: () => void;
-    mobile?: boolean;
-    onCloseMobile?: () => void;
+    current: Workspace & { membership?: Membership };
+    available?: Workspace[];
 };
 
-function SidebarContent({
-    user,
-    pathname,
-    workspace,
-    workspaceMembership,
-    advancedSectionsLocked,
-    availableWorkspaces,
-    initials,
-    onNavigate,
-    mobile = false,
-    onCloseMobile,
-}: SidebarContentProps) {
-    const platformNavigation = user.is_main_admin
-        ? [
-              {
-                  label: 'Platform admin',
-                  href: '/admin/users',
-                  icon: ShieldCheck,
-                  requiresPaid: false,
-              },
-          ]
-        : [];
-    const dropdownLinks = user.is_main_admin
-        ? [
-              {
-                  label: 'Platform admin',
-                  href: '/admin/users',
-                  icon: ShieldCheck,
-              },
-              ...accountLinks,
-          ]
-        : accountLinks;
+const popoverClass =
+    'max-h-[var(--radix-dropdown-menu-content-available-height)] w-72 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-[1.2rem] border-white/10 bg-[#111315] p-2 text-white shadow-[0_16px_50px_rgba(0,0,0,.24)]';
+const itemClass =
+    'min-h-9 w-full cursor-pointer gap-3 rounded-lg px-3 py-2 text-left text-sm text-white/85 focus:bg-white/12 focus:text-white [&_svg:not([class*="text-"])]:text-white/60';
+const sectionClass =
+    'px-3 pt-2 pb-1 font-ui text-[0.65rem] font-semibold tracking-[0.16em] text-white/60 uppercase';
 
+function WorkspaceMenu({ workspace }: { workspace: WorkspaceState }) {
+    const { current, available = [] } = workspace;
+    const membership = current.membership;
     return (
-        <div className="monitoring-sidebar-inner relative flex h-full flex-col lg:overflow-y-auto">
-            <div className="flex items-center justify-between gap-3 px-1.5 pt-1 pb-5">
-                <div className="flex items-center gap-3">
-                    <AppLogoIcon className="size-[28px]" />
-                    <div>
-                        <div className="text-[21px] font-semibold tracking-[-0.05em] text-[#edf2fa]">
-                            RealUptime
-                        </div>
-                        <div className="text-[11px] tracking-[0.24em] text-[#7f8b9b] uppercase">
-                            Operations cloud
-                        </div>
-                    </div>
-                </div>
-                {mobile ? (
-                    <button
-                        type="button"
-                        onClick={onCloseMobile}
-                        className="inline-flex size-10 items-center justify-center rounded-[14px] border border-[#2b3645] bg-[#171d28] text-[#dce6fb] transition hover:bg-[#1d2431]"
-                        aria-label="Close navigation"
-                    >
-                        <X className="size-4.5" />
-                    </button>
-                ) : null}
-            </div>
-
-            {workspace?.current ? (
-                <div className="mb-4 rounded-[18px] border border-[#2a3443] bg-[linear-gradient(180deg,rgba(22,29,40,0.96)_0%,rgba(18,23,32,0.96)_100%)] px-3.5 py-3.5">
-                    <div className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.2em] text-[#7f8b9b] uppercase">
-                        <BriefcaseBusiness className="size-3.5 text-[#57c7c2]" />
-                        Active workspace
-                    </div>
-                    <div className="mt-2 text-[15px] font-semibold text-white">
-                        {workspace.current.name}
-                    </div>
-                    <div className="mt-1 text-[12px] text-[#9ba7ba]">
-                        {workspace.current.isPersonal
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <button
+                    type="button"
+                    aria-label={`Workspace: ${current.name}`}
+                    className="flex h-11 max-w-48 min-w-0 items-center gap-2 rounded-lg px-1.5 text-left hover:bg-muted lg:max-w-40 2xl:max-w-52"
+                >
+                    <span className="min-w-0">
+                        <span className="block font-ui text-[0.6rem] leading-tight tracking-[0.16em] text-muted-foreground uppercase">
+                            Workspace
+                        </span>
+                        <span className="block truncate text-sm leading-tight font-semibold">
+                            {current.name}
+                        </span>
+                    </span>
+                    <ChevronsUpDown
+                        aria-hidden
+                        className="size-3.5 shrink-0 text-muted-foreground"
+                    />
+                </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+                align="start"
+                sideOffset={7}
+                className={popoverClass}
+            >
+                <DropdownMenuLabel className={sectionClass}>
+                    Current workspace
+                </DropdownMenuLabel>
+                <div className="mx-1 mt-1 mb-2 rounded-xl border border-white/10 bg-white/5 px-3 py-3">
+                    <p className="truncate text-sm font-semibold">
+                        {current.name}
+                    </p>
+                    <p className="mt-0.5 truncate text-xs text-white/65">
+                        {current.isPersonal
                             ? 'Personal workspace'
-                            : workspace.current.email}
-                    </div>
+                            : current.email}
+                    </p>
+                    {membership && (
+                        <div className="mt-3 space-y-1 border-t border-white/12 pt-2.5 text-xs text-white/65">
+                            <p className="flex justify-between gap-2">
+                                <span>{membership.planLabel} plan</span>
+                                <span>
+                                    {membership.monitorCount} /{' '}
+                                    {membership.monitorLimitLabel} monitors
+                                </span>
+                            </p>
+                            <p>
+                                Fastest interval{' '}
+                                {membership.minimumIntervalLabel}
+                            </p>
+                        </div>
+                    )}
                 </div>
-            ) : null}
-
-            <nav className="space-y-1.5">
-                {[...navigation, ...platformNavigation].map((item) => {
-                    const Icon = item.icon;
-                    const active = pathname.startsWith(item.href);
-                    const locked = Boolean(
-                        item.requiresPaid && advancedSectionsLocked,
-                    );
-                    const upgradeHref =
-                        workspace?.current?.isPersonal &&
-                        workspaceMembership?.manageUrl
-                            ? workspaceMembership.manageUrl
-                            : '/monitors';
-
-                    return locked ? (
-                        <Link
-                            key={item.href}
-                            href={upgradeHref}
-                            onClick={onNavigate}
-                            className="flex items-center gap-3 rounded-[16px] border border-transparent px-3.5 py-2.5 text-[14px] font-medium text-[#97a4b8] transition hover:border-[#263241] hover:bg-[#151c28] hover:text-white"
-                        >
-                            <span className="inline-flex size-[32px] items-center justify-center rounded-[11px] border border-[#2b3544] bg-[#161d28] text-[#7c879b]">
-                                <Icon
-                                    className="size-[15px]"
-                                    strokeWidth={2.1}
-                                />
-                            </span>
-                            <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
-                                <span>{item.label}</span>
-                                <Lock className="size-4 shrink-0 text-[#7c8cff]" />
-                            </span>
+                {membership?.manageUrl && (
+                    <DropdownMenuItem asChild className={itemClass}>
+                        <Link href={membership.manageUrl}>
+                            <CreditCard />
+                            {membership.plan === 'free'
+                                ? 'View plans'
+                                : 'Manage plan'}
                         </Link>
-                    ) : (
-                        <Link
-                            key={item.href}
-                            href={item.href}
-                            onClick={onNavigate}
+                    </DropdownMenuItem>
+                )}
+                {available.length > 1 && (
+                    <>
+                        <DropdownMenuSeparator className="mx-1 bg-white/12" />
+                        <DropdownMenuLabel className={sectionClass}>
+                            Switch workspace
+                        </DropdownMenuLabel>
+                        {available.map((item) => (
+                            <DropdownMenuItem
+                                key={item.id}
+                                asChild
+                                className={itemClass}
+                            >
+                                <Link
+                                    href="/workspaces/switch"
+                                    as="button"
+                                    method="post"
+                                    data={{ owner_id: item.id }}
+                                >
+                                    <Layers3 />
+                                    <span className="flex-1 truncate">
+                                        {item.name}
+                                    </span>
+                                    {item.id === current.id && (
+                                        <Check
+                                            aria-label="Current workspace"
+                                            className="text-primary"
+                                        />
+                                    )}
+                                </Link>
+                            </DropdownMenuItem>
+                        ))}
+                    </>
+                )}
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+}
+
+function AccountMenu({
+    user,
+    path,
+    links,
+}: {
+    user: Auth['user'];
+    path: string;
+    links: WorkspaceDestination[];
+}) {
+    const initials = user.name
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((part) => part[0])
+        .join('')
+        .toUpperCase();
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <button
+                    type="button"
+                    aria-label={`Account menu for ${user.name}`}
+                    className="flex h-11 items-center gap-2 rounded-lg px-1 hover:bg-muted"
+                >
+                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-foreground text-xs font-semibold text-background">
+                        {initials}
+                    </span>
+                    <span className="hidden max-w-32 min-w-0 text-left 2xl:block">
+                        <span className="block truncate font-ui text-[0.68rem] leading-tight tracking-[0.12em] text-muted-foreground uppercase">
+                            {user.name}
+                        </span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                            {user.email}
+                        </span>
+                    </span>
+                    <ChevronDown
+                        aria-hidden
+                        className="hidden size-3.5 text-muted-foreground sm:block"
+                    />
+                </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+                align="end"
+                sideOffset={7}
+                className={popoverClass}
+            >
+                <DropdownMenuLabel className="px-3 py-2">
+                    <span className="block truncate text-sm font-semibold">
+                        {user.name}
+                    </span>
+                    <span className="block truncate text-xs font-normal text-white/65">
+                        {user.email}
+                    </span>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator className="mx-1 bg-white/12" />
+                <DropdownMenuLabel className={sectionClass}>
+                    Account settings
+                </DropdownMenuLabel>
+                {links.map(({ label, href, icon: Icon }) => {
+                    const active = path === href || path.startsWith(`${href}/`);
+                    return (
+                        <DropdownMenuItem
+                            key={href}
+                            asChild
                             className={cn(
-                                'flex items-center gap-3 rounded-[16px] border border-transparent px-3.5 py-2.5 text-[14px] font-medium text-[#d9e1f1] transition hover:border-[#263241] hover:bg-[#151c28] hover:text-white',
-                                active &&
-                                    'border-[#394455] bg-[#171d28] text-white',
+                                itemClass,
+                                active && 'bg-white/10 text-primary',
                             )}
                         >
-                            <span
-                                className={cn(
-                                    'inline-flex size-[32px] items-center justify-center rounded-[11px] border bg-[#161d28]',
-                                    active
-                                        ? 'border-[#7c8cff]/35 text-[#7c8cff]'
-                                        : 'border-[#2b3544] text-[#7c879b]',
-                                )}
-                            >
-                                <Icon
-                                    className="size-[15px]"
-                                    strokeWidth={2.1}
-                                />
-                            </span>
-                            <span>{item.label}</span>
-                        </Link>
-                    );
-                })}
-            </nav>
-
-            <div className="mt-auto space-y-2.5 pt-4">
-                {workspaceMembership ? (
-                    <div className="rounded-[18px] border border-[#2a3443] bg-[linear-gradient(180deg,rgba(20,26,37,0.96)_0%,rgba(18,22,31,0.96)_100%)] p-3.5 text-[11px] text-[#9ca7b9]">
-                        <div className="mb-2 flex items-center gap-2 text-[#dce6fb]">
-                            <CreditCard className="size-[13px] text-[#7c8cff]" />
-                            {workspaceMembership.planLabel}
-                        </div>
-                        <div className="text-[12px] text-[#dce6fb]">
-                            {workspaceMembership.monitorCount} /{' '}
-                            {workspaceMembership.monitorLimitLabel} monitors
-                        </div>
-                        <div className="mt-1 text-[11px] text-[#9ca7b9]">
-                            Fastest interval{' '}
-                            {workspaceMembership.minimumIntervalLabel}
-                        </div>
-                        {!workspaceMembership.advancedFeaturesUnlocked ? (
-                            <div className="mt-2 text-[11px] text-[#d3daff]">
-                                Expanded workspace tools unlock on paid plans.
-                            </div>
-                        ) : null}
-                        {workspaceMembership.manageUrl ? (
                             <Link
-                                href={workspaceMembership.manageUrl}
-                                onClick={onNavigate}
-                                className="mt-3 inline-flex rounded-[12px] bg-[#7c8cff] px-3 py-2 text-[12px] font-medium text-white"
+                                href={href}
+                                aria-current={active ? 'page' : undefined}
                             >
-                                {workspaceMembership.plan === 'free'
-                                    ? 'Upgrade plan'
-                                    : 'Manage plan'}
-                            </Link>
-                        ) : null}
-                    </div>
-                ) : null}
-
-                <div className="rounded-[18px] border border-[#2a3443] bg-[linear-gradient(180deg,rgba(20,26,37,0.96)_0%,rgba(18,22,31,0.96)_100%)] p-3.5 text-[11px] text-[#9ca7b9]">
-                    <div className="mb-2 flex items-center gap-2 text-[#dce6fb]">
-                        <BellRing className="size-[13px] text-[#57c7c2]" />
-                        Alert delivery
-                    </div>
-                    Email notifications and webhook deliveries are dispatched
-                    from the active workspace policy.
-                </div>
-
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <button
-                            type="button"
-                            className="flex w-full items-center gap-3 rounded-[16px] border border-[#2a3443] bg-[#131924]/90 px-3 py-2.5 text-left transition hover:bg-[#171f2b]"
-                        >
-                            <div className="flex size-10 items-center justify-center rounded-[14px] bg-[#0e131c] text-[15px] font-semibold tracking-[-0.04em] text-white">
-                                {initials}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                                <div className="truncate text-[14px] font-semibold text-white">
-                                    {user.name}
-                                </div>
-                                <div className="truncate text-[11px] text-[#8fa0bf]">
-                                    {user.email}
-                                </div>
-                            </div>
-                            <ChevronDown className="size-4 text-[#7d8aa7]" />
-                        </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                        align="start"
-                        side={mobile ? 'bottom' : 'top'}
-                        className="w-[260px] rounded-[20px] border border-[#2a3443] bg-[#141b26] p-2 text-[#dce6fb]"
-                    >
-                        <DropdownMenuLabel className="px-3 py-2 font-normal">
-                            <div className="space-y-1">
-                                <div className="text-[14px] font-semibold text-white">
-                                    {user.name}
-                                </div>
-                                <div className="text-[12px] text-[#8fa0bf]">
-                                    {user.email}
-                                </div>
-                            </div>
-                        </DropdownMenuLabel>
-                        <DropdownMenuSeparator className="bg-[#273140]" />
-                        {workspace && availableWorkspaces.length > 1 ? (
-                            <>
-                                <DropdownMenuLabel className="px-3 py-2 text-[11px] font-semibold tracking-[0.2em] text-[#7f8b9b] uppercase">
-                                    Switch workspace
-                                </DropdownMenuLabel>
-                                <DropdownMenuGroup>
-                                    {availableWorkspaces.map((item) => (
-                                        <DropdownMenuItem
-                                            key={item.id}
-                                            asChild
-                                            className="rounded-[14px] px-3 py-2.5 text-[14px] text-[#dce6fb] focus:bg-[#1b2330] focus:text-white"
-                                        >
-                                            <Link
-                                                href="/workspaces/switch"
-                                                method="post"
-                                                as="button"
-                                                data={{ owner_id: item.id }}
-                                                className="flex w-full items-center gap-2.5"
-                                                onClick={onNavigate}
-                                            >
-                                                <BriefcaseBusiness className="size-4 text-[#7e8fad]" />
-                                                {item.name}
-                                            </Link>
-                                        </DropdownMenuItem>
-                                    ))}
-                                </DropdownMenuGroup>
-                                <DropdownMenuSeparator className="bg-[#273140]" />
-                            </>
-                        ) : null}
-                        <DropdownMenuGroup>
-                            {dropdownLinks.map((item) => {
-                                const Icon = item.icon;
-
-                                return (
-                                    <DropdownMenuItem
-                                        key={item.href}
-                                        asChild
-                                        className="rounded-[14px] px-3 py-2.5 text-[14px] text-[#dce6fb] focus:bg-[#1b2330] focus:text-white"
-                                    >
-                                        <Link
-                                            href={item.href}
-                                            className="flex w-full items-center gap-2.5"
-                                            onClick={onNavigate}
-                                        >
-                                            <Icon className="size-4 text-[#7e8fad]" />
-                                            {item.label}
-                                        </Link>
-                                    </DropdownMenuItem>
-                                );
-                            })}
-                        </DropdownMenuGroup>
-                        <DropdownMenuSeparator className="bg-[#273140]" />
-                        <DropdownMenuItem
-                            asChild
-                            className="rounded-[14px] px-3 py-2.5 text-[14px] text-[#ffd9dd] focus:bg-[#2a1818] focus:text-white"
-                        >
-                            <Link
-                                href="/logout"
-                                as="button"
-                                method="post"
-                                className="flex w-full items-center gap-2.5"
-                                data-test="logout-button"
-                                onClick={onNavigate}
-                            >
-                                <LogOut className="size-4 text-[#ff8d95]" />
-                                Log out
+                                <Icon />
+                                {label}
                             </Link>
                         </DropdownMenuItem>
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            </div>
-        </div>
+                    );
+                })}
+                <DropdownMenuSeparator className="mx-1 bg-white/12" />
+                <DropdownMenuItem asChild className={itemClass}>
+                    <Link
+                        href="/logout"
+                        as="button"
+                        method="post"
+                        data-test="logout-button"
+                    >
+                        <LogOut />
+                        Log out
+                    </Link>
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+}
+
+function LockedSection({
+    label,
+    workspace,
+    className,
+}: {
+    label: string;
+    workspace: WorkspaceState;
+    className: string;
+}) {
+    const { current } = workspace;
+    const manageUrl = current.membership?.manageUrl;
+    return (
+        <Dialog>
+            <DialogTrigger asChild>
+                <button
+                    type="button"
+                    className={className}
+                    aria-label={`${label}, paid workspace feature`}
+                >
+                    {label}
+                    <LockKeyhole
+                        aria-hidden
+                        className="size-3 text-muted-foreground"
+                    />
+                </button>
+            </DialogTrigger>
+            <DialogContent className="workspace-app gap-3 rounded-2xl bg-card">
+                <DialogTitle className="pr-7">{label}</DialogTitle>
+                <DialogDescription>
+                    {manageUrl
+                        ? 'This section is available with Premium and Ultra. Your workspace is on the Free plan.'
+                        : `This section is available with Premium and Ultra. Ask ${current.name} to upgrade this workspace.`}
+                </DialogDescription>
+                {manageUrl && (
+                    <Link
+                        href={manageUrl}
+                        className="workspace-primary-action mt-1 w-fit"
+                    >
+                        View membership plans
+                    </Link>
+                )}
+            </DialogContent>
+        </Dialog>
     );
 }
 
 export default function MonitoringLayout({ children }: PropsWithChildren) {
-    const page = usePage<{
+    const { props, url } = usePage<{
         auth: Auth;
-        workspace?: WorkspaceState;
-        flash?: {
-            success?: string | null;
-            error?: string | null;
-        };
-        url: string;
+        workspace?: WorkspaceState | null;
+        flash?: { success?: string | null; error?: string | null };
     }>();
-    const user = page.props.auth.user;
-    const workspace = page.props.workspace;
-    const availableWorkspaces = workspace?.available ?? [];
-    const pathname = page.url;
-    const flash = page.props.flash;
-    const [mobileNavOpen, setMobileNavOpen] = useState(false);
-    const initials = user.name
-        .split(' ')
-        .map((part) => part[0])
-        .join('')
-        .slice(0, 2)
-        .toUpperCase();
-    const workspaceMembership = workspace?.current?.membership;
-    const advancedSectionsLocked = Boolean(
-        workspaceMembership && !workspaceMembership.advancedFeaturesUnlocked,
-    );
+    const { workspace, auth, flash } = props;
+    const membership = workspace?.current.membership;
+    const path = url.split(/[?#]/)[0];
+    const navRef = useRef<HTMLElement>(null);
+    const accountItems = auth.user.is_main_admin
+        ? [...accountLinks, adminLink]
+        : accountLinks;
+    const links = navigation.map((item) => ({
+        ...item,
+        locked: Boolean(
+            item.paid && membership && !membership.advancedFeaturesUnlocked,
+        ),
+        active:
+            path === item.href ||
+            path.startsWith(`${item.href}/`) ||
+            (item.href === '/monitors' && path === '/dashboard'),
+    }));
+    const destinations = [
+        ...(membership && membership.monitorCount < membership.monitorLimit
+            ? [newMonitor]
+            : []),
+        ...links.filter((item) => !item.locked),
+        ...accountItems,
+    ];
+
+    useEffect(() => {
+        const nav = navRef.current;
+        if (!nav) return;
+        function revealActive() {
+            const link = nav?.querySelector<HTMLElement>(
+                '[aria-current="page"]',
+            );
+            if (!nav || !link) return;
+            const left =
+                link.getBoundingClientRect().left -
+                nav.getBoundingClientRect().left;
+            if (left < 0 || left + link.offsetWidth > nav.clientWidth) {
+                nav.scrollLeft +=
+                    left - (nav.clientWidth - link.offsetWidth) / 2;
+            }
+        }
+        revealActive();
+        const observer = new ResizeObserver(revealActive);
+        observer.observe(nav);
+        return () => observer.disconnect();
+    }, [path]);
 
     return (
-        <div className="monitoring-shell min-h-screen bg-[#0d1117] text-[#f4f7ff]">
-            <div className="flex min-h-screen flex-col lg:h-screen lg:flex-row">
-                <aside className="monitoring-sidebar relative hidden overflow-hidden border-b border-[#212a38] bg-[linear-gradient(180deg,#161b25_0%,#151922_52%,#10141b_100%)] px-3.5 py-4 lg:sticky lg:top-0 lg:block lg:h-screen lg:w-[296px] lg:shrink-0 lg:border-r lg:border-b-0">
-                    <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_bottom,rgba(124,140,255,0.12)_0%,transparent_38%),radial-gradient(circle_at_top,rgba(87,199,194,0.12)_0%,transparent_48%)]" />
-                    <SidebarContent
-                        user={user}
-                        pathname={pathname}
-                        workspace={workspace}
-                        workspaceMembership={workspaceMembership}
-                        advancedSectionsLocked={advancedSectionsLocked}
-                        availableWorkspaces={availableWorkspaces}
-                        initials={initials}
-                    />
-                </aside>
-
-                {mobileNavOpen ? (
-                    <div className="fixed inset-0 z-50 lg:hidden">
-                        <button
-                            type="button"
-                            aria-label="Close navigation"
-                            className="absolute inset-0 bg-[#05070c]/78 backdrop-blur-sm"
-                            onClick={() => setMobileNavOpen(false)}
+        <div className="workspace-app monitoring-shell flex min-h-svh flex-col bg-background text-foreground">
+            <a
+                href="#workspace-content"
+                className="sr-only z-50 rounded-md bg-card p-3 focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+            >
+                Skip to content
+            </a>
+            <header className="sticky top-0 z-40 border-b border-border bg-card/95 backdrop-blur">
+                <div className="mx-auto grid max-w-[1600px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 px-3 sm:px-6 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-4 xl:px-10">
+                    <div className="flex min-w-0 items-center gap-2 py-1.5 lg:py-2">
+                        <Link
+                            href="/monitors"
+                            aria-label="RealUptime monitors"
+                            className="grid size-10 shrink-0 place-items-center rounded-lg"
+                        >
+                            <AppLogoIcon className="size-9" />
+                        </Link>
+                        {workspace && (
+                            <>
+                                <span
+                                    aria-hidden
+                                    className="h-6 w-px shrink-0 bg-border"
+                                />
+                                <WorkspaceMenu workspace={workspace} />
+                            </>
+                        )}
+                    </div>
+                    <nav
+                        ref={navRef}
+                        aria-label="Main navigation"
+                        className="col-span-2 row-start-2 -mx-1 flex min-w-0 items-center gap-0.5 overflow-x-auto overscroll-x-contain px-1 pb-1.5 whitespace-nowrap [scrollbar-width:none] sm:gap-1 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:mx-0 lg:px-0 lg:py-1 [&::-webkit-scrollbar]:hidden"
+                    >
+                        {links.map(({ label, href, active, locked }) => {
+                            const className = cn(
+                                'inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 font-ui text-xs font-semibold tracking-[0.1em] uppercase transition-colors hover:bg-muted focus-visible:-outline-offset-2 sm:px-3.5 lg:min-h-11 xl:px-4 xl:tracking-[0.15em]',
+                                active
+                                    ? 'bg-muted text-foreground'
+                                    : 'text-muted-foreground hover:text-foreground',
+                            );
+                            return locked && workspace ? (
+                                <LockedSection
+                                    key={href}
+                                    label={label}
+                                    workspace={workspace}
+                                    className={className}
+                                />
+                            ) : (
+                                <Link
+                                    key={href}
+                                    href={href}
+                                    aria-current={active ? 'page' : undefined}
+                                    className={className}
+                                >
+                                    {label}
+                                </Link>
+                            );
+                        })}
+                    </nav>
+                    <div className="col-start-2 row-start-1 flex items-center gap-1 justify-self-end sm:gap-2 lg:col-start-3">
+                        <WorkspaceJump destinations={destinations} />
+                        <AccountMenu
+                            user={auth.user}
+                            path={path}
+                            links={accountItems}
                         />
-                        <aside className="monitoring-sidebar absolute inset-y-0 left-0 w-[min(85vw,296px)] overflow-hidden border-r border-[#212a38] bg-[linear-gradient(180deg,#161b25_0%,#151922_52%,#10141b_100%)] px-3.5 py-4">
-                            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_bottom,rgba(124,140,255,0.12)_0%,transparent_38%),radial-gradient(circle_at_top,rgba(87,199,194,0.12)_0%,transparent_48%)]" />
-                            <SidebarContent
-                                user={user}
-                                pathname={pathname}
-                                workspace={workspace}
-                                workspaceMembership={workspaceMembership}
-                                advancedSectionsLocked={advancedSectionsLocked}
-                                availableWorkspaces={availableWorkspaces}
-                                initials={initials}
-                                mobile
-                                onNavigate={() => setMobileNavOpen(false)}
-                                onCloseMobile={() => setMobileNavOpen(false)}
-                            />
-                        </aside>
                     </div>
-                ) : null}
-
-                <main className="relative min-w-0 flex-1 overflow-hidden bg-[radial-gradient(circle_at_top_left,rgba(124,140,255,0.12)_0%,transparent_32%),radial-gradient(circle_at_right,rgba(87,199,194,0.08)_0%,transparent_38%),linear-gradient(180deg,#0b0f15_0%,#10141b_100%)] px-3.5 py-4 sm:px-[18px] lg:h-screen lg:overflow-y-auto lg:px-5 lg:py-4">
-                    <div className="pointer-events-none absolute inset-0 [background-image:linear-gradient(rgba(145,157,179,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(145,157,179,0.04)_1px,transparent_1px)] [background-size:76px_76px] opacity-30" />
-                    <div className="monitoring-page relative mx-auto w-full max-w-[1600px] min-w-0 space-y-3">
-                        <div className="flex items-center justify-between rounded-[18px] border border-[#273140] bg-[#111722]/88 px-3.5 py-2.5 lg:hidden">
-                            <div className="flex items-center gap-3">
-                                <AppLogoIcon className="size-[26px]" />
-                                <div>
-                                    <span className="block text-[19px] font-semibold tracking-[-0.04em] text-white">
-                                        RealUptime
-                                    </span>
-                                    <span className="block text-[10px] tracking-[0.22em] text-[#7f8b9b] uppercase">
-                                        Operations cloud
-                                    </span>
-                                </div>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setMobileNavOpen(true)}
-                                className="inline-flex size-10 items-center justify-center rounded-[14px] border border-[#2b3645] bg-[#171d28] text-[#dce6fb] transition hover:bg-[#1d2431]"
-                                aria-label="Open navigation"
-                            >
-                                <Menu className="size-4.5" />
-                            </button>
-                        </div>
-                        {flash?.success ? (
-                            <div className="rounded-[15px] border border-[#57c7c2]/25 bg-[#15222a] px-3 py-2 text-[13px] text-[#def8f4]">
-                                {flash.success}
-                            </div>
-                        ) : null}
-                        {flash?.error ? (
-                            <div className="rounded-[15px] border border-[#ff7a72]/25 bg-[#2a1818] px-3 py-2 text-[13px] text-[#ffe1e4]">
-                                {flash.error}
-                            </div>
-                        ) : null}
-                        {children}
+                </div>
+            </header>
+            <main
+                id="workspace-content"
+                tabIndex={-1}
+                className="monitoring-page mx-auto w-full max-w-[1600px] min-w-0 flex-1 space-y-5 px-3 py-5 sm:px-6 sm:py-7 xl:px-10 xl:py-8"
+            >
+                {flash?.success && (
+                    <div
+                        role="status"
+                        className="rounded-xl border border-positive/30 bg-positive/10 px-4 py-3 text-sm text-positive"
+                    >
+                        {flash.success}
                     </div>
-                </main>
-            </div>
+                )}
+                {flash?.error && (
+                    <div
+                        role="alert"
+                        className="rounded-xl border border-negative/30 bg-negative/10 px-4 py-3 text-sm text-negative"
+                    >
+                        {flash.error}
+                    </div>
+                )}
+                {children}
+            </main>
+            <footer className="mx-auto flex w-full max-w-[1600px] flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 py-4 font-ui text-[0.68rem] tracking-[0.1em] text-muted-foreground uppercase">
+                <span className="font-semibold">RealUptime</span>
+                <Link href="/privacy-policy" className="hover:underline">
+                    Privacy policy
+                </Link>
+                <Link href="/terms-and-conditions" className="hover:underline">
+                    Terms and conditions
+                </Link>
+            </footer>
+            <ConfirmationHost />
         </div>
     );
 }

@@ -288,6 +288,20 @@ it('paginates status pages and windows the monitor browser', function () {
             ->component('monitoring/status-pages')
             ->where('monitorOptionQuery', 'Check 02')
             ->where('monitorOptionResults.total', 10));
+
+    $this->getJson('/workspace/monitor-options?monitor_page=2')
+        ->assertOk()
+        ->assertJsonPath('total', 30)
+        ->assertJsonPath('data.0.name', 'Check 025')
+        ->assertJsonCount(6, 'data');
+    $this->getJson('/workspace/monitor-options?monitor_query=Check%2002')
+        ->assertOk()
+        ->assertJsonCount(10, 'data')
+        ->assertJsonMissingPath('data.0.target');
+    $this->actingAs(User::factory()->premium()->create())
+        ->getJson('/workspace/monitor-options')
+        ->assertOk()
+        ->assertJsonPath('total', 0);
 });
 
 it('paginates maintenance history and windows upcoming maintenance lists', function () {

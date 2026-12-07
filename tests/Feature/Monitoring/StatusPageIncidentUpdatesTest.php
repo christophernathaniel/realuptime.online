@@ -70,6 +70,41 @@ it('creates public status page incident posts and renders them publicly', functi
             ->where('statusPage.overallTone', 'warning'));
 });
 
+it('shows the highest impact open incident even when a newer advisory exists', function () {
+    config(['realuptime.public_status.cache_seconds' => 0]);
+    $user = User::factory()->premium()->create();
+    $monitor = $user->monitors()->create(['name' => 'API', 'type' => Monitor::TYPE_HTTP, 'status' => Monitor::STATUS_UP]);
+    $statusPage = $user->statusPages()->create(['name' => 'Services', 'slug' => 'services', 'published' => true]);
+    $statusPage->monitors()->attach($monitor);
+
+    foreach ([StatusPageIncident::IMPACT_CRITICAL => 60, StatusPageIncident::IMPACT_MINOR => 10] as $impact => $minutesAgo) {
+        $incident = $statusPage->incidents()->create([
+            'user_id' => $user->id,
+            'title' => ucfirst($impact),
+            'message' => 'Investigating the API.',
+            'status' => StatusPageIncident::STATUS_INVESTIGATING,
+            'impact' => $impact,
+            'started_at' => now()->subMinutes($minutesAgo),
+        ]);
+        $incident->monitors()->attach($monitor);
+    }
+
+    $url = "/status/{$user->public_status_key}/services";
+    $this->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('statusPage.incidents.0.title', 'Minor')
+        ->where('statusPage.overallStatus', 'Major outage')
+        ->where('statusPage.overallTone', 'down')
+        ->where('statusPage.monitors.0.status', 'Major outage'));
+
+    $statusPage->incidents()->where('impact', StatusPageIncident::IMPACT_CRITICAL)
+        ->update(['status' => StatusPageIncident::STATUS_RESOLVED, 'resolved_at' => now()]);
+
+    $this->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('statusPage.overallStatus', 'Service advisory')
+        ->where('statusPage.overallTone', 'warning')
+        ->where('statusPage.monitors.0.status', 'Service advisory'));
+});
+
 it('renders public status pages from live monitor checks and active maintenance state', function () {
     $now = CarbonImmutable::now();
     Carbon::setTestNow($now);

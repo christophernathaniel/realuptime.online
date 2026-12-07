@@ -1,145 +1,84 @@
-import { Link } from '@inertiajs/react';
-import { CreditCard, KeyRound, Laptop2, Palette, ShieldCheck, UserRound } from 'lucide-react';
+import { Link, router } from '@inertiajs/react';
+import { ChevronDown } from 'lucide-react';
 import type { PropsWithChildren } from 'react';
-import { PageCard } from '@/components/monitoring/page-card';
+import { WorkspacePageHeader } from '@/components/monitoring/workspace-page-header';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { cn, toUrl } from '@/lib/utils';
 import { edit as editAppearance } from '@/routes/appearance';
-import { edit } from '@/routes/profile';
-import { show } from '@/routes/two-factor';
+import { edit as editProfile } from '@/routes/profile';
+import { show as showTwoFactor } from '@/routes/two-factor';
 import { edit as editPassword } from '@/routes/user-password';
-import type { NavItem } from '@/types';
 
-const sidebarNavItems: Array<NavItem & { description: string; icon: typeof UserRound }> = [
-    {
-        title: 'Profile',
-        href: edit(),
-        icon: UserRound,
-        description: 'Identity and sign-in providers',
-    },
-    {
-        title: 'Password',
-        href: editPassword(),
-        icon: KeyRound,
-        description: 'Password updates and protection',
-    },
-    {
-        title: 'Two-factor auth',
-        href: show(),
-        icon: ShieldCheck,
-        description: 'Authenticator setup and recovery',
-    },
-    {
-        title: 'Sessions',
-        href: '/settings/sessions',
-        icon: Laptop2,
-        description: 'Manage signed-in devices',
-    },
-    {
-        title: 'Membership',
-        href: '/settings/membership',
-        icon: CreditCard,
-        description: 'Plans, limits, and Stripe billing',
-    },
-    {
-        title: 'Appearance',
-        href: editAppearance(),
-        icon: Palette,
-        description: 'Theme preferences',
-    },
+const sections = [
+    { label: 'Profile', href: editProfile() },
+    { label: 'Password', href: editPassword() },
+    { label: 'Two-factor authentication', href: showTwoFactor() },
+    { label: 'Sessions', href: '/settings/sessions' },
+    { label: 'Membership', href: '/settings/membership' },
+    { label: 'Appearance', href: editAppearance() },
 ];
-
-type SettingsLayoutProps = PropsWithChildren<{
-    title: string;
-    description: string;
-}>;
 
 export default function SettingsLayout({
     children,
     title,
     description,
-}: SettingsLayoutProps) {
+}: PropsWithChildren<{ title: string; description: string }>) {
     const { isCurrentOrParentUrl } = useCurrentUrl();
-
-    if (typeof window === 'undefined') {
-        return null;
-    }
+    const current = sections.find(({ href }) => isCurrentOrParentUrl(href));
 
     return (
-        <div className="space-y-6">
-            <div className="space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-[#667998]">
-                    Settings
-                </p>
-                <h1 className="text-[32px] font-semibold tracking-[-0.05em] text-white sm:text-[38px]">
-                    {title}
-                    <span className="text-[#7c8cff]">.</span>
-                </h1>
-                <p className="max-w-2xl text-[15px] leading-7 text-[#8fa0bf]">
-                    {description}
-                </p>
+        <section
+            aria-label={`Account settings · ${title}`}
+            className="@container min-w-0 space-y-6"
+        >
+            <div className="space-y-5">
+                <WorkspacePageHeader
+                    title="Account settings"
+                    description={description}
+                />
+                <nav
+                    aria-label="Account settings"
+                    className="hidden flex-wrap gap-x-6 border-b border-border @2xl:flex"
+                >
+                    {sections.map(({ label, href }) => {
+                        const active = isCurrentOrParentUrl(href);
+                        return (
+                            <Link
+                                key={label}
+                                href={href}
+                                aria-current={active ? 'page' : undefined}
+                                className={cn(
+                                    '-mb-px border-b-2 px-0.5 py-3 text-sm font-medium transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring',
+                                    active
+                                        ? 'border-foreground text-foreground'
+                                        : 'border-transparent text-muted-foreground',
+                                )}
+                            >
+                                {label}
+                            </Link>
+                        );
+                    })}
+                </nav>
+                <label className="relative block @2xl:hidden">
+                    <span className="sr-only">Settings section</span>
+                    <select
+                        value={current ? toUrl(current.href) : ''}
+                        onChange={(event) => router.visit(event.target.value)}
+                        className="h-11 w-full appearance-none rounded-xl border border-border bg-card px-4 pr-10 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                    >
+                        {sections.map(({ label, href }) => (
+                            <option key={label} value={toUrl(href)}>
+                                {label}
+                            </option>
+                        ))}
+                    </select>
+                    <ChevronDown
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
+                    />
+                </label>
             </div>
-
-            <div className="grid items-start gap-6 md:grid-cols-[260px,minmax(0,1fr)] xl:grid-cols-[280px,minmax(0,1fr)]">
-                <aside className="w-full self-start md:sticky md:top-6">
-                    <PageCard className="h-fit w-full p-3">
-                        <div className="mb-3 px-2 pt-2">
-                            <p className="text-[11px] font-semibold uppercase tracking-[0.26em] text-[#61718f]">
-                                Account center
-                            </p>
-                            <p className="mt-2 text-sm leading-6 text-[#9badca]">
-                                Manage identity, security, devices, and appearance from the same workspace shell.
-                            </p>
-                        </div>
-
-                        <nav className="space-y-1.5" aria-label="Settings">
-                            {sidebarNavItems.map((item, index) => {
-                                const Icon = item.icon;
-                                const active = isCurrentOrParentUrl(item.href);
-
-                                return (
-                                    <Link
-                                        key={`${toUrl(item.href)}-${index}`}
-                                        href={item.href}
-                                        className={cn(
-                                            'flex items-start gap-3 rounded-[18px] px-3 py-3 transition',
-                                            active
-                                                ? 'bg-[#0d172a] text-white'
-                                                : 'text-[#c9d5ec] hover:bg-white/5 hover:text-white',
-                                        )}
-                                    >
-                                        <span
-                                            className={cn(
-                                                'mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-[14px] border',
-                                                active
-                                                    ? 'border-[#7c8cff]/35 bg-[#171d28] text-[#7c8cff]'
-                                                    : 'border-[#2b3544] bg-[#171d28] text-[#7183a5]',
-                                            )}
-                                        >
-                                            <Icon className="size-4" />
-                                        </span>
-                                        <span className="min-w-0">
-                                            <span className="block text-[14px] font-semibold">
-                                                {item.title}
-                                            </span>
-                                            <span
-                                                className={cn(
-                                                    'mt-1 block text-[12px] leading-5',
-                                                    active ? 'text-[#8fa0bf]' : 'text-[#7081a2]',
-                                                )}
-                                            >
-                                                {item.description}
-                                            </span>
-                                        </span>
-                                    </Link>
-                                );
-                            })}
-                        </nav>
-                    </PageCard>
-                </aside>
-
-                <div className="min-w-0 space-y-6">{children}</div>
-            </div>
-        </div>
+            <div className="min-w-0 space-y-5">{children}</div>
+        </section>
     );
 }

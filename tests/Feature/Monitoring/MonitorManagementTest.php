@@ -343,10 +343,10 @@ it('creates capability mappings from capability labels on paid workspaces', func
         ->toBe(['Checkout', 'Sign in']);
 });
 
-it('prevents free workspaces from creating more than ten monitors', function () {
+it('prevents free workspaces from creating more than two monitors', function () {
     $user = User::factory()->create();
 
-    foreach (range(1, 10) as $index) {
+    foreach (range(1, 2) as $index) {
         Monitor::query()->create([
             'user_id' => $user->id,
             'name' => "Monitor {$index}",
@@ -749,7 +749,7 @@ it('renders the workspace plan on the monitors index page for shared free worksp
         'accepted_at' => now(),
     ]);
 
-    foreach (range(1, 10) as $index) {
+    foreach (range(1, 2) as $index) {
         Monitor::query()->create([
             'user_id' => $workspaceOwner->id,
             'name' => "Workspace Monitor {$index}",
@@ -771,7 +771,7 @@ it('renders the workspace plan on the monitors index page for shared free worksp
         ->assertInertia(fn ($page) => $page
             ->component('monitors/index')
             ->where('summary.canCreate', false)
-            ->where('summary.usageLabel', 'Using 10 of 10 monitors on the Free plan.'));
+            ->where('summary.usageLabel', 'Using 2 of 2 monitors on the Free plan.'));
 });
 
 it('clamps free workspace execution cadence to the plan minimum interval', function () {
@@ -1112,6 +1112,9 @@ it('filters response time data by the requested range on the monitor detail page
     expect($props['monitor']['responseTimeRangeOptions'])->toHaveCount(6);
     expect($props['monitor']['responseTimeChart'])->toHaveCount(3);
     expect($props['monitor']['responseTimeChart'][2]['status'])->toBe('down');
+    $points = $props['monitor']['responseTimeChart'];
+    expect($points[1]['bucketIndex'] - $points[0]['bucketIndex'])->toBeGreaterThan(1);
+    expect($points[2]['value'])->toBeNull();
 });
 
 it('defaults the latency profile range to the last day', function () {

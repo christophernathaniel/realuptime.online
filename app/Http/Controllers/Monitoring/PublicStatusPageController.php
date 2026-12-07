@@ -25,7 +25,7 @@ class PublicStatusPageController extends Controller
             ? Cache::remember(
                 sprintf('public-status-page:%s:%s', $ownerKey, $statusPage),
                 now()->addSeconds($cacheSeconds),
-                fn () => $this->presenter->publicStatusPage($page->fresh())
+                fn () => $this->presenter->publicStatusPage($page)
             )
             : $this->presenter->publicStatusPage($page);
 

@@ -44,11 +44,6 @@ class MonitorPresenter
     protected array $downtimeWindowCache = [];
 
     /**
-     * @var array<string, Collection<int, CheckResult>>
-     */
-    protected array $windowCheckResultCache = [];
-
-    /**
      * @var array<string, array{firstCheckedAt: CarbonImmutable|null, totalResults: int, downResults: int}>
      */
     protected array $windowCheckResultSummaryCache = [];
@@ -88,28 +83,10 @@ class MonitorPresenter
      * @var array<int, array<int, array{
      *     from: CarbonImmutable,
      *     to: CarbonImmutable,
-     *     summary: array{firstCheckedAt: CarbonImmutable|null, totalResults: int, downResults: int}
-     * }>>
-     */
-    protected array $preloadedCheckResultSummaries = [];
-
-    /**
-     * @var array<int, array<int, array{
-     *     from: CarbonImmutable,
-     *     to: CarbonImmutable,
      *     incidents: Collection<int, Incident>
      * }>>
      */
     protected array $preloadedDowntimeIncidents = [];
-
-    /**
-     * @var array<int, array<int, array{
-     *     from: CarbonImmutable,
-     *     to: CarbonImmutable,
-     *     results: Collection<int, CheckResult>
-     * }>>
-     */
-    protected array $preloadedCheckResults = [];
 
     public function index(User $user, ?User $actor = null): array
     {
@@ -122,13 +99,22 @@ class MonitorPresenter
     public function indexPage(User $user, ?User $actor = null): array
     {
         $monitors = $user->monitors()
-            ->with('user')
+            ->chaperone('user')
             ->orderBy('created_at')
-            ->get();
+            ->get([
+                'id', 'public_id', 'user_id', 'name', 'type', 'status', 'target', 'interval_seconds',
+                'created_at', 'last_checked_at', 'last_status_changed_at', 'last_response_time_ms',
+            ]);
         $now = $this->currentTime();
+        $from = $now->subDay();
 
-        $this->preloadDowntimeIncidents($monitors, $now->subDay(), $now);
-        $this->preloadCheckResultSummaries($monitors, $now->subDay(), $now);
+        $this->preloadDowntimeIncidents($monitors, $from, $now);
+        $this->preloadCheckResultSummaries($monitors, $from, $now);
+
+        $fallbackMonitors = $monitors->filter(fn (Monitor $monitor) => $this->windowCheckResultSummary($monitor, $from, $now)['downResults'] > 0
+            && $this->downtimeWindowData($monitor, $from, $now)['incidents']->isEmpty()
+        );
+        $this->preloadCheckResultSegmentStatuses($fallbackMonitors, $from, $now, 3600, 24);
 
         $summary = [
             'up' => $monitors->where('status', Monitor::STATUS_UP)->count(),
@@ -146,7 +132,7 @@ class MonitorPresenter
                     $user->monitorLimit(),
                     $user->membershipPlan()->label(),
                 ),
-                'canCreate' => ! $user->hasReachedMonitorLimit(),
+                'canCreate' => $summary['total'] < $user->monitorLimit(),
             ],
             'last24Hours' => $this->aggregateMonitorWindow($monitors, 1, $this->workspaceMtbfLabel($monitors, 1)),
             'monitors' => $monitors->map(fn (Monitor $monitor) => $this->monitorListItem($monitor))->values()->all(),
@@ -545,40 +531,11 @@ class MonitorPresenter
             })
             ->orderBy('monitor_id')
             ->orderBy('started_at')
-            ->get()
+            ->get(['id', 'monitor_id', 'started_at', 'resolved_at'])
             ->groupBy('monitor_id');
 
         foreach ($monitorIds as $monitorId) {
             $this->rememberPreloadedDowntimeIncidents(
-                (int) $monitorId,
-                $from,
-                $to,
-                $grouped->get($monitorId, collect())->values()
-            );
-        }
-    }
-
-    /**
-     * @param  Collection<int, Monitor>  $monitors
-     */
-    protected function preloadCheckResults(Collection $monitors, CarbonImmutable $from, CarbonImmutable $to): void
-    {
-        if ($monitors->isEmpty()) {
-            return;
-        }
-
-        $monitorIds = $monitors->pluck('id')->map(fn ($id) => (int) $id)->all();
-        $grouped = CheckResult::query()
-            ->whereIn('monitor_id', $monitorIds)
-            ->where('checked_at', '>=', $from)
-            ->where('checked_at', '<', $to)
-            ->orderBy('monitor_id')
-            ->orderBy('checked_at')
-            ->get(['id', 'monitor_id', 'status', 'checked_at', 'response_time_ms', 'meta'])
-            ->groupBy('monitor_id');
-
-        foreach ($monitorIds as $monitorId) {
-            $this->rememberPreloadedCheckResults(
                 (int) $monitorId,
                 $from,
                 $to,
@@ -597,7 +554,7 @@ class MonitorPresenter
         }
 
         $monitorIds = $monitors->pluck('id')->map(fn ($id) => (int) $id)->all();
-        $summaries = CheckResult::query()
+        $summaries = DB::table('check_results')
             ->whereIn('monitor_id', $monitorIds)
             ->where('checked_at', '>=', $from)
             ->where('checked_at', '<', $to)
@@ -611,18 +568,14 @@ class MonitorPresenter
         foreach ($monitorIds as $monitorId) {
             $summary = $summaries->get($monitorId);
 
-            $this->rememberPreloadedCheckResultSummary(
-                (int) $monitorId,
-                $from,
-                $to,
-                [
-                    'firstCheckedAt' => $summary?->first_checked_at
-                        ? CarbonImmutable::parse($summary->first_checked_at)
-                        : null,
-                    'totalResults' => (int) ($summary?->total_results ?? 0),
-                    'downResults' => (int) ($summary?->down_results ?? 0),
-                ],
-            );
+            $key = implode(':', ['summary', $monitorId, $from->timestamp, $to->timestamp]);
+            $this->windowCheckResultSummaryCache[$key] = [
+                'firstCheckedAt' => $summary?->first_checked_at
+                    ? CarbonImmutable::parse($summary->first_checked_at)
+                    : null,
+                'totalResults' => (int) ($summary?->total_results ?? 0),
+                'downResults' => (int) ($summary?->down_results ?? 0),
+            ];
         }
     }
 
@@ -727,38 +680,6 @@ class MonitorPresenter
     }
 
     /**
-     * @param  Collection<int, CheckResult>  $results
-     */
-    protected function rememberPreloadedCheckResults(
-        int $monitorId,
-        CarbonImmutable $from,
-        CarbonImmutable $to,
-        Collection $results,
-    ): void {
-        $this->preloadedCheckResults[$monitorId][] = [
-            'from' => $from,
-            'to' => $to,
-            'results' => $results,
-        ];
-    }
-
-    /**
-     * @param  array{firstCheckedAt: CarbonImmutable|null, totalResults: int, downResults: int}  $summary
-     */
-    protected function rememberPreloadedCheckResultSummary(
-        int $monitorId,
-        CarbonImmutable $from,
-        CarbonImmutable $to,
-        array $summary,
-    ): void {
-        $this->preloadedCheckResultSummaries[$monitorId][] = [
-            'from' => $from,
-            'to' => $to,
-            'summary' => $summary,
-        ];
-    }
-
-    /**
      * @return Collection<int, Incident>|null
      */
     protected function preloadedDowntimeIncidentsForWindow(Monitor $monitor, CarbonImmutable $from, CarbonImmutable $to): ?Collection
@@ -772,41 +693,6 @@ class MonitorPresenter
                 ->filter(fn (Incident $incident) => $incident->started_at?->lt($to)
                     && ($incident->resolved_at === null || $incident->resolved_at->gt($from)))
                 ->values();
-        }
-
-        return null;
-    }
-
-    /**
-     * @return Collection<int, CheckResult>|null
-     */
-    protected function preloadedCheckResultsForWindow(Monitor $monitor, CarbonImmutable $from, CarbonImmutable $to): ?Collection
-    {
-        foreach ($this->preloadedCheckResults[$monitor->id] ?? [] as $window) {
-            if ($window['from']->greaterThan($from) || $window['to']->lessThan($to)) {
-                continue;
-            }
-
-            return $window['results']
-                ->filter(fn (CheckResult $result) => $result->checked_at?->greaterThanOrEqualTo($from)
-                    && $result->checked_at->lt($to))
-                ->values();
-        }
-
-        return null;
-    }
-
-    /**
-     * @return array{firstCheckedAt: CarbonImmutable|null, totalResults: int, downResults: int}|null
-     */
-    protected function preloadedCheckResultSummaryForWindow(Monitor $monitor, CarbonImmutable $from, CarbonImmutable $to): ?array
-    {
-        foreach ($this->preloadedCheckResultSummaries[$monitor->id] ?? [] as $window) {
-            if ($window['from']->greaterThan($from) || $window['to']->lessThan($to)) {
-                continue;
-            }
-
-            return $window['summary'];
         }
 
         return null;
@@ -913,10 +799,13 @@ class MonitorPresenter
         ];
     }
 
-    public function incidents(User $user, int $page = 1): array
+    public function incidents(User $user, int $page = 1, string $status = ''): array
     {
+        $status = in_array($status, ['open', 'resolved'], true) ? $status : 'all';
         $incidents = Incident::query()
             ->whereHas('monitor', fn ($query) => $query->where('user_id', $user->id))
+            ->when($status === 'open', fn ($query) => $query->whereNull('resolved_at'))
+            ->when($status === 'resolved', fn ($query) => $query->whereNotNull('resolved_at'))
             ->with('monitor.capabilities')
             ->latest('started_at')
             ->paginate(12, ['*'], 'page', $page)
@@ -926,6 +815,7 @@ class MonitorPresenter
             ->whereHas('monitor', fn ($query) => $query->where('user_id', $user->id));
 
         return [
+            'statusFilter' => $status,
             'summary' => [
                 'open' => (clone $summaryQuery)->whereNull('resolved_at')->count(),
                 'resolved' => (clone $summaryQuery)->whereNotNull('resolved_at')->count(),
@@ -938,7 +828,7 @@ class MonitorPresenter
                 'showUrl' => route('incidents.show', $incident),
                 'startedAt' => $incident->started_at?->format('M j, Y H:i'),
                 'endedAt' => $incident->resolved_at?->format('M j, Y H:i') ?? 'Open',
-                'duration' => $incident->duration_seconds ? $this->durationLabel((int) $incident->duration_seconds) : 'Open',
+                'duration' => $incident->duration_seconds !== null ? $this->durationLabel((int) $incident->duration_seconds) : 'Open',
                 'reason' => $incident->reason,
                 'status' => $this->incidentStatusLabel($incident),
                 'typeLabel' => $this->incidentTypeLabel($incident),
@@ -1453,6 +1343,7 @@ class MonitorPresenter
                 'maintenanceWindows' => fn ($maintenance) => $maintenance->orderBy('starts_at'),
                 'openIncidents',
                 'capabilities',
+                'user',
             ]),
         ]);
 
@@ -1460,7 +1351,7 @@ class MonitorPresenter
         $now = $this->currentTime();
 
         $this->preloadDowntimeIncidents($monitors, $now->subDay(), $now);
-        $this->preloadCheckResults($monitors, $now->subDay(), $now);
+        $this->preloadCheckResultSummaries($monitors, $now->subDay(), $now);
 
         $monitorIds = $monitors->pluck('id');
         $maintenanceWindows = MaintenanceWindow::query()
@@ -1476,6 +1367,20 @@ class MonitorPresenter
             ->limit(8)
             ->get();
         $statusPageIncidents = $statusPage->incidents;
+        $openIncidents = $statusPageIncidents
+            ->whereNull('resolved_at')
+            ->sortByDesc(fn (StatusPageIncident $incident) => $this->statusPageIncidentImpactRank($incident->impact));
+        $incidentByMonitor = [];
+        foreach ($openIncidents as $incident) {
+            foreach ($incident->monitors as $monitor) {
+                $incidentByMonitor[$monitor->id] ??= $incident;
+            }
+        }
+
+        $statuses = $monitors->mapWithKeys(fn (Monitor $monitor) => [
+            $monitor->id => $this->publicMonitorStatus($monitor, $incidentByMonitor[$monitor->id] ?? null),
+        ]);
+        $overallStatus = $this->publicOverallStatusLabel($statuses->pluck('tone'), $maintenanceWindows, $openIncidents->first());
         $recentStatusUpdates = $statusPageIncidents
             ->flatMap(fn (StatusPageIncident $incident) => $incident->updates->map(fn ($update) => [
                 'incidentTitle' => $incident->title,
@@ -1503,11 +1408,11 @@ class MonitorPresenter
                 'headline' => $statusPage->headline ?: $statusPage->name,
                 'description' => $statusPage->description,
                 'slug' => $statusPage->slug,
-                'overallStatus' => $this->publicOverallStatusLabel($monitors, $maintenanceWindows, $statusPageIncidents),
-                'overallTone' => $this->publicOverallStatusTone($monitors, $maintenanceWindows, $statusPageIncidents),
+                'overallStatus' => $overallStatus,
+                'overallTone' => $this->publicOverallStatusTone($overallStatus),
                 'updatedLabel' => 'Updated '.$this->timeAgo($this->latestStatusPageActivityAt($statusPage, $monitors, $maintenanceWindows, $monitorIncidents)),
-                'monitors' => $monitors->map(function (Monitor $monitor) use ($statusPageIncidents): array {
-                    $publicStatus = $this->publicMonitorStatus($monitor, $statusPageIncidents);
+                'monitors' => $monitors->map(function (Monitor $monitor) use ($statuses): array {
+                    $publicStatus = $statuses[$monitor->id];
 
                     return [
                         'name' => $monitor->name,
@@ -1902,35 +1807,51 @@ class MonitorPresenter
     ): array {
         $cacheKey = implode(':', ['segments', $monitor->id, $from->timestamp, $to->timestamp, $segmentLength, $segments]);
 
-        if (array_key_exists($cacheKey, $this->windowCheckResultSegmentStatusCache)) {
-            return $this->windowCheckResultSegmentStatusCache[$cacheKey];
+        if (! array_key_exists($cacheKey, $this->windowCheckResultSegmentStatusCache)) {
+            $this->preloadCheckResultSegmentStatuses(collect([$monitor]), $from, $to, $segmentLength, $segments);
+        }
+
+        return $this->windowCheckResultSegmentStatusCache[$cacheKey];
+    }
+
+    protected function preloadCheckResultSegmentStatuses(
+        Collection $monitors,
+        CarbonImmutable $from,
+        CarbonImmutable $to,
+        int $segmentLength,
+        int $segments,
+    ): void {
+        if ($monitors->isEmpty()) {
+            return;
         }
 
         [$bucketExpression, $bucketBindings] = $this->bucketIndexExpression($from, $segmentLength);
 
-        $rows = CheckResult::query()
-            ->where('monitor_id', $monitor->id)
+        $checks = DB::table('check_results')
+            ->whereIn('monitor_id', $monitors->pluck('id'))
             ->where('checked_at', '>=', $from)
             ->where('checked_at', '<', $to)
-            ->selectRaw($bucketExpression.' as segment_index', $bucketBindings)
-            ->selectRaw("COUNT(*) as total_results, SUM(CASE WHEN status = 'down' THEN 1 ELSE 0 END) as down_results")
-            ->groupBy('segment_index')
-            ->orderBy('segment_index')
+            ->select('monitor_id', 'status')
+            ->selectRaw($bucketExpression.' as segment_index', $bucketBindings);
+
+        $rows = DB::query()->fromSub($checks, 'bucketed_checks')
+            ->select('monitor_id', 'segment_index')
+            ->selectRaw("MAX(CASE WHEN status = 'down' THEN 1 ELSE 0 END) as has_down")
+            ->groupBy('monitor_id', 'segment_index')
             ->get();
 
-        $statuses = [];
-
+        $byMonitor = [];
         foreach ($rows as $row) {
-            $segmentIndex = (int) $row->segment_index;
-
-            if ($segmentIndex < 0 || $segmentIndex >= $segments) {
-                continue;
+            $index = (int) $row->segment_index;
+            if ($index >= 0 && $index < $segments) {
+                $byMonitor[$row->monitor_id][$index] = (int) $row->has_down ? 'down' : 'up';
             }
-
-            $statuses[$segmentIndex] = (int) $row->down_results > 0 ? 'down' : 'up';
         }
 
-        return $this->windowCheckResultSegmentStatusCache[$cacheKey] = $statuses;
+        foreach ($monitors as $monitor) {
+            $key = implode(':', ['segments', $monitor->id, $from->timestamp, $to->timestamp, $segmentLength, $segments]);
+            $this->windowCheckResultSegmentStatusCache[$key] = $byMonitor[$monitor->id] ?? [];
+        }
     }
 
     /**
@@ -2010,31 +1931,6 @@ class MonitorPresenter
     }
 
     /**
-     * @return Collection<int, CheckResult>
-     */
-    protected function windowCheckResults(Monitor $monitor, CarbonImmutable $from, CarbonImmutable $to): Collection
-    {
-        $cacheKey = implode(':', ['results', $monitor->id, $from->timestamp, $to->timestamp]);
-
-        if (array_key_exists($cacheKey, $this->windowCheckResultCache)) {
-            return $this->windowCheckResultCache[$cacheKey];
-        }
-
-        $preloadedResults = $this->preloadedCheckResultsForWindow($monitor, $from, $to);
-
-        if ($preloadedResults !== null) {
-            return $this->windowCheckResultCache[$cacheKey] = $preloadedResults;
-        }
-
-        return $this->windowCheckResultCache[$cacheKey] = CheckResult::query()
-            ->where('monitor_id', $monitor->id)
-            ->where('checked_at', '>=', $from)
-            ->where('checked_at', '<', $to)
-            ->orderBy('checked_at')
-            ->get(['id', 'monitor_id', 'status', 'checked_at', 'response_time_ms', 'meta']);
-    }
-
-    /**
      * @return array{firstCheckedAt: CarbonImmutable|null, totalResults: int, downResults: int}
      */
     protected function windowCheckResultSummary(Monitor $monitor, CarbonImmutable $from, CarbonImmutable $to): array
@@ -2043,24 +1939,6 @@ class MonitorPresenter
 
         if (array_key_exists($cacheKey, $this->windowCheckResultSummaryCache)) {
             return $this->windowCheckResultSummaryCache[$cacheKey];
-        }
-
-        $preloadedResults = $this->preloadedCheckResultsForWindow($monitor, $from, $to);
-
-        if ($preloadedResults !== null) {
-            return $this->windowCheckResultSummaryCache[$cacheKey] = [
-                'firstCheckedAt' => $preloadedResults->first()?->checked_at
-                    ? CarbonImmutable::parse($preloadedResults->first()->checked_at)
-                    : null,
-                'totalResults' => $preloadedResults->count(),
-                'downResults' => $preloadedResults->where('status', 'down')->count(),
-            ];
-        }
-
-        $preloadedSummary = $this->preloadedCheckResultSummaryForWindow($monitor, $from, $to);
-
-        if ($preloadedSummary !== null) {
-            return $this->windowCheckResultSummaryCache[$cacheKey] = $preloadedSummary;
         }
 
         $rawSummary = CheckResult::query()
@@ -2375,18 +2253,11 @@ class MonitorPresenter
         return 'operational';
     }
 
-    protected function publicOverallStatusLabel(Collection $monitors, Collection $maintenanceWindows, Collection $statusPageIncidents): string
+    protected function publicOverallStatusLabel(Collection $tones, Collection $maintenanceWindows, ?StatusPageIncident $openStatusPageIncident): string
     {
-        if ($monitors->isEmpty()) {
+        if ($tones->isEmpty()) {
             return 'No monitors configured';
         }
-
-        $openStatusPageIncident = $statusPageIncidents->first(fn (StatusPageIncident $incident) => $incident->resolved_at === null);
-        $down = $monitors->filter(fn (Monitor $monitor) => $this->publicMonitorStatus($monitor, $statusPageIncidents)['tone'] === 'down')->count();
-        $warnings = $monitors->contains(fn (Monitor $monitor) => $this->publicMonitorStatus($monitor, $statusPageIncidents)['tone'] === 'warning');
-        $activeMaintenance = $maintenanceWindows->contains(fn (MaintenanceWindow $window) => $this->maintenanceWindowStatus($window) === MaintenanceWindow::STATUS_ACTIVE);
-        $maintenanceOnly = $monitors->every(fn (Monitor $monitor) => in_array($this->publicMonitorStatus($monitor, $statusPageIncidents)['tone'], ['maintenance', 'up'], true))
-            && $monitors->contains(fn (Monitor $monitor) => $this->publicMonitorStatus($monitor, $statusPageIncidents)['tone'] === 'maintenance');
 
         if ($openStatusPageIncident) {
             return match ($openStatusPageIncident->impact) {
@@ -2396,28 +2267,23 @@ class MonitorPresenter
             };
         }
 
-        if ($down > 0) {
-            return $down === $monitors->count() ? 'Major outage' : 'Degraded performance';
+        if ($tones->contains('down')) {
+            return $tones->every(fn (string $tone) => $tone === 'down') ? 'Major outage' : 'Degraded performance';
         }
 
-        if ($warnings) {
+        if ($tones->contains('warning')) {
             return 'Degraded performance';
         }
 
-        if ($maintenanceOnly || $activeMaintenance) {
+        if ($tones->contains('maintenance') || $maintenanceWindows->contains(fn (MaintenanceWindow $window) => $this->maintenanceWindowStatus($window) === MaintenanceWindow::STATUS_ACTIVE)) {
             return 'Scheduled maintenance';
         }
 
         return 'All systems operational';
     }
 
-    protected function publicMonitorStatus(Monitor $monitor, Collection $statusPageIncidents): array
+    protected function publicMonitorStatus(Monitor $monitor, ?StatusPageIncident $openStatusPageIncident): array
     {
-        $openStatusPageIncident = $statusPageIncidents
-            ->filter(fn (StatusPageIncident $incident) => $incident->resolved_at === null)
-            ->sortByDesc(fn (StatusPageIncident $incident) => $this->statusPageIncidentImpactRank($incident->impact))
-            ->first(fn (StatusPageIncident $incident) => $incident->monitors->contains('id', $monitor->id));
-
         if ($openStatusPageIncident) {
             return match ($openStatusPageIncident->impact) {
                 StatusPageIncident::IMPACT_CRITICAL => [
@@ -2584,10 +2450,8 @@ class MonitorPresenter
         };
     }
 
-    protected function publicOverallStatusTone(Collection $monitors, Collection $maintenanceWindows, Collection $statusPageIncidents): string
+    protected function publicOverallStatusTone(string $label): string
     {
-        $label = $this->publicOverallStatusLabel($monitors, $maintenanceWindows, $statusPageIncidents);
-
         return match ($label) {
             'Major outage' => 'down',
             'Degraded performance' => 'warning',
@@ -2729,29 +2593,36 @@ class MonitorPresenter
             ->values()
             ->all();
 
-        $visibleMonitors = $user->monitors()
-            ->select(['id', 'name', 'status', 'type'])
-            ->when($query !== '', fn ($monitorQuery) => $monitorQuery->where('name', 'like', '%'.$query.'%'))
-            ->orderBy('name')
-            ->paginate(24, ['*'], 'monitor_page', max(1, $page))
-            ->withQueryString();
+        $results = $this->searchMonitorOptions($user, $query, $page);
         $selectedMonitors = $selectedMonitorIds === []
             ? collect()
             : $user->monitors()
                 ->whereKey($selectedMonitorIds)
-                ->get(['id', 'name', 'status', 'type']);
+                ->get(['id', 'name', 'status', 'type'])
+                ->map(fn (Monitor $monitor) => $this->monitorOptionItem($monitor));
 
         return [
             'options' => $selectedMonitors
-                ->merge(collect($visibleMonitors->items()))
+                ->concat($results['data'])
                 ->unique('id')
                 ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
                 ->values()
-                ->map(fn (Monitor $monitor) => $this->monitorOptionItem($monitor))
                 ->all(),
             'query' => $query,
-            'results' => $this->paginateData($visibleMonitors, fn (Monitor $monitor) => $this->monitorOptionItem($monitor)),
+            'results' => $results,
         ];
+    }
+
+    public function searchMonitorOptions(User $workspace, string $query, int $page): array
+    {
+        $monitors = $workspace->monitors()
+            ->when($query !== '', fn ($monitors) => $monitors->where('name', 'like', '%'.$query.'%'))
+            ->orderBy('name')
+            ->orderBy('id')
+            ->paginate(24, ['id', 'name', 'status', 'type'], 'monitor_page', max(1, $page))
+            ->withQueryString();
+
+        return $this->paginateData($monitors, fn (Monitor $monitor) => $this->monitorOptionItem($monitor));
     }
 
     /**
@@ -3274,7 +3145,7 @@ class MonitorPresenter
     }
 
     /**
-     * @return array<int, array{label: string, shortLabel: string, value: ?int, status: string}>
+     * @return array<int, array{bucketIndex: int, label: string, shortLabel: string, value: ?int, status: string}>
      */
     protected function responseTimePoints(
         Monitor $monitor,
@@ -3341,7 +3212,8 @@ class MonitorPresenter
                 : ($row['slow_count'] > 0 ? 'warning' : 'up');
 
             return [
-                'label' => $bucketStart->format('M j, Y H:i'),
+                'bucketIndex' => $row['bucket_index'],
+                'label' => $bucketStart->format($bucketSeconds < 60 ? 'M j, Y H:i:s' : 'M j, Y H:i'),
                 'shortLabel' => $bucketStart->format($shortLabelFormat),
                 'value' => $row['average_response_time'],
                 'status' => $status,

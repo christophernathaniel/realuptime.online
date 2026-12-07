@@ -1,128 +1,263 @@
-import { useMemo } from 'react';
+import { useId, useMemo, useState } from 'react';
+import type { KeyboardEvent, PointerEvent } from 'react';
 import type { ResponsePoint } from '@/types/monitoring';
 
-const padding = { top: 18, right: 18, bottom: 42, left: 62 };
+const tones = {
+    up: 'var(--brand-ink)',
+    warning: 'var(--warning)',
+    down: 'var(--negative)',
+};
+const ticks = [4, 3, 2, 1, 0];
+
+function plotResponseTimes(points: ResponsePoint[]) {
+    const peak = points.reduce(
+        (highest, point) => Math.max(highest, point.value ?? 0),
+        100,
+    );
+    const step = 10 ** Math.floor(Math.log10(peak) - 1);
+    const max = Math.ceil(peak / (4 * step)) * (4 * step);
+    const first = points[0]?.bucketIndex ?? 0;
+    const last = points[points.length - 1]?.bucketIndex ?? points.length - 1;
+
+    const plotted = points.map((point, index) => {
+        const bucket = point.bucketIndex ?? index;
+        return {
+            ...point,
+            bucket,
+            x: first === last ? 50 : ((bucket - first) / (last - first)) * 100,
+            y: point.value === null ? null : (1 - point.value / max) * 100,
+        };
+    });
+    const trace: string[] = [];
+    const markers = plotted.filter((point, index) => {
+        const previous = plotted[index - 1];
+        const next = plotted[index + 1];
+        const connectsBefore =
+            previous?.y != null && previous.bucket === point.bucket - 1;
+        const connectsAfter =
+            next?.y != null && next.bucket === point.bucket + 1;
+        if (point.y !== null) {
+            trace.push(
+                `${connectsBefore ? 'L' : 'M'}${point.x.toFixed(3)} ${point.y.toFixed(3)}`,
+            );
+        }
+        return (
+            point.status !== 'up' ||
+            (point.y !== null &&
+                (points.length <= 48 || (!connectsBefore && !connectsAfter)))
+        );
+    });
+
+    return { max, plotted, markers, trace: trace.join(' ') };
+}
 
 export function ResponseTimeChart({ points }: { points: ResponsePoint[] }) {
-    const width = 760;
-    const height = 260;
+    const { max, plotted, markers, trace } = useMemo(
+        () => plotResponseTimes(points),
+        [points],
+    );
+    const helpId = useId();
+    const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
+    if (points.length === 0) {
+        return (
+            <p className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
+                No response times recorded for this period.
+            </p>
+        );
+    }
+    const first = points[0];
+    const last = points[points.length - 1];
+    const selectedIndex = plotted.findIndex(
+        (point) => point.label === selectedLabel,
+    );
+    const index = selectedIndex < 0 ? plotted.length - 1 : selectedIndex;
+    const selected = plotted[index];
+    const reading =
+        selected.value === null ? 'No response time' : `${selected.value} ms`;
+    const status = { up: 'Up', warning: 'Slow', down: 'Down' }[selected.status];
 
-    const { circles, max, labels, segments } = useMemo(() => {
-        type PositionedPoint = ResponsePoint & { x: number; y: number };
+    function inspectAtPointer(event: PointerEvent<HTMLDivElement>) {
+        const bounds = event.currentTarget.getBoundingClientRect();
+        if (!bounds.width) return;
+        const position = ((event.clientX - bounds.left) / bounds.width) * 100;
+        const nearest = plotted.reduce((best, point) =>
+            Math.abs(point.x - position) < Math.abs(best.x - position)
+                ? point
+                : best,
+        );
+        setSelectedLabel(nearest.label);
+    }
 
-        if (points.length === 0) {
-            return {
-                circles: [] as PositionedPoint[],
-                max: 4000,
-                labels: [] as PositionedPoint[],
-                segments: [] as Array<{ key: string; x1: number; y1: number; x2: number; y2: number; stroke: string }>,
-            };
+    function inspectWithKeyboard(event: KeyboardEvent<HTMLDivElement>) {
+        let next = index;
+        switch (event.key) {
+            case 'ArrowLeft':
+            case 'ArrowDown':
+                next = Math.max(0, index - 1);
+                break;
+            case 'ArrowRight':
+            case 'ArrowUp':
+                next = Math.min(plotted.length - 1, index + 1);
+                break;
+            case 'Home':
+                next = 0;
+                break;
+            case 'End':
+                next = plotted.length - 1;
+                break;
+            default:
+                return;
         }
-
-        const maxValue = Math.max(...points.map((point) => point.value ?? 0), 4000);
-        const xStep = points.length > 1 ? (width - padding.left - padding.right) / (points.length - 1) : 0;
-        const yScale = (height - padding.top - padding.bottom) / maxValue;
-
-        const positioned: PositionedPoint[] = points.map((point, index) => {
-            const x = padding.left + index * xStep;
-            const fallbackValue = point.status === 'down' ? maxValue : 0;
-            const value = point.value ?? fallbackValue;
-            const y = height - padding.bottom - value * yScale;
-            return { ...point, x, y };
-        });
-
-        const segments = positioned.slice(1).map((point, index) => {
-            const previous = positioned[index];
-
-            return {
-                key: `${previous.label}-${point.label}`,
-                x1: previous.x,
-                y1: previous.y,
-                x2: point.x,
-                y2: point.y,
-                stroke: point.status === 'down' || previous.status === 'down'
-                    ? '#ff7a72'
-                    : (point.status === 'warning' || previous.status === 'warning' ? '#7c8cff' : '#57c7c2'),
-            };
-        });
-
-        return {
-            circles: positioned,
-            max: maxValue,
-            labels: positioned.filter((_, index) => index === 0 || index === Math.floor((positioned.length - 1) / 2) || index === positioned.length - 1),
-            segments,
-        };
-    }, [points]);
-
-    const yLabels = [0, Math.round(max * 0.25), Math.round(max * 0.5), Math.round(max * 0.75), max].reverse();
+        event.preventDefault();
+        setSelectedLabel(plotted[next].label);
+    }
 
     return (
-        <div className="rounded-[28px] border border-[#2a3342] bg-[linear-gradient(180deg,rgba(17,22,31,0.97)_0%,rgba(15,19,27,0.97)_100%)] p-4 sm:p-6">
-            <div className="overflow-x-auto">
-                <div className="min-w-[720px]">
-                    <svg viewBox={`0 0 ${width} ${height}`} className="h-[240px] w-full overflow-visible lg:h-[280px]">
-                {yLabels.map((label, index) => {
-                    const y = padding.top + ((height - padding.top - padding.bottom) / (yLabels.length - 1)) * index;
-                    return (
-                        <g key={label}>
-                            <line x1={padding.left} x2={width - padding.right} y1={y} y2={y} stroke="rgba(145, 157, 179, 0.16)" />
-                            <text x={14} y={y + 4} fill="#7b879a" fontSize="14">
-                                {label}ms
-                            </text>
-                        </g>
-                    );
-                })}
-
-                {circles.length > 0 ? (
-                    <>
-                        <polyline fill="none" stroke="#334156" strokeWidth="3" points={`${padding.left},${height - padding.bottom} ${width - padding.right},${height - padding.bottom}`} />
-                        {circles.map((point) =>
-                            point.status === 'up' ? null : (
-                                <rect
-                                    key={`bar-${point.label}`}
-                                    x={point.x - 7}
-                                    y={padding.top}
-                                    width="14"
-                                    height={height - padding.top - padding.bottom}
-                                    rx="7"
-                                    fill={point.status === 'down' ? 'rgba(255,122,114,0.18)' : 'rgba(124,140,255,0.16)'}
-                                />
-                            ),
-                        )}
-                        {segments.map((segment) => (
-                            <line
-                                key={segment.key}
-                                x1={segment.x1}
-                                y1={segment.y1}
-                                x2={segment.x2}
-                                y2={segment.y2}
-                                stroke={segment.stroke}
-                                strokeWidth="3.5"
-                                strokeLinecap="round"
-                            />
-                        ))}
-                        {circles.map((point) => (
-                            <circle
-                                key={point.label}
-                                cx={point.x}
-                                cy={point.y}
-                                r="5.5"
-                                fill={point.status === 'down' ? '#ffe5e2' : point.status === 'warning' ? '#fff0d9' : '#dff8f5'}
-                                stroke={point.status === 'down' ? '#ff7a72' : point.status === 'warning' ? '#7c8cff' : '#57c7c2'}
-                                strokeWidth="3"
-                            />
-                        ))}
-                    </>
-                ) : null}
-
-                {labels.map((point) => (
-                    <text key={point.label} x={point.x} y={height - 8} fill="#7b879a" fontSize="14" textAnchor={point.x === padding.left ? 'start' : point.x === width - padding.right ? 'end' : 'middle'}>
-                        {point.shortLabel}
-                    </text>
+        <figure className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 text-xs text-muted-foreground tabular-nums">
+            <figcaption className="col-span-full mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <strong className="text-xl font-semibold tracking-tight text-foreground">
+                    {reading}
+                </strong>
+                <span>{selected.label}</span>
+                <span className="inline-flex items-center gap-1.5 text-foreground">
+                    <span
+                        className="size-2 rounded-full"
+                        style={{ backgroundColor: tones[selected.status] }}
+                    />
+                    {status}
+                </span>
+            </figcaption>
+            <div aria-hidden="true" className="relative text-right">
+                <span className="invisible">{max} ms</span>
+                {ticks.map((tick) => (
+                    <span
+                        key={tick}
+                        className="absolute right-0 -translate-y-1/2 whitespace-nowrap"
+                        style={{ top: `${100 - tick * 25}%` }}
+                    >
+                        {(max * tick) / 4} ms
+                    </span>
                 ))}
-                    </svg>
-                </div>
             </div>
-        </div>
+            <div
+                role={points.length > 1 ? 'slider' : 'img'}
+                tabIndex={points.length > 1 ? 0 : undefined}
+                aria-label={
+                    points.length > 1
+                        ? 'Inspect response times'
+                        : `${selected.label}, ${reading}, ${status}`
+                }
+                aria-valuemin={points.length > 1 ? 1 : undefined}
+                aria-valuemax={points.length > 1 ? points.length : undefined}
+                aria-valuenow={points.length > 1 ? index + 1 : undefined}
+                aria-valuetext={
+                    points.length > 1
+                        ? `${selected.label}, ${reading}, ${status}`
+                        : undefined
+                }
+                aria-describedby={points.length > 1 ? helpId : undefined}
+                onKeyDown={inspectWithKeyboard}
+                onPointerDown={inspectAtPointer}
+                onPointerMove={(event) => {
+                    if (event.pointerType === 'mouse' || event.buttons === 1)
+                        inspectAtPointer(event);
+                }}
+                className="cursor-crosshair touch-pan-y rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+            >
+                <svg
+                    aria-hidden="true"
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                    className="h-40 w-full overflow-visible sm:h-48"
+                >
+                    {ticks.map((tick) => (
+                        <line
+                            key={tick}
+                            x1={0}
+                            x2={100}
+                            y1={tick * 25}
+                            y2={tick * 25}
+                            stroke="var(--border)"
+                            vectorEffect="non-scaling-stroke"
+                        />
+                    ))}
+                    <path
+                        d={trace}
+                        fill="none"
+                        stroke={tones.up}
+                        strokeWidth={2}
+                        strokeLinejoin="round"
+                        vectorEffect="non-scaling-stroke"
+                    />
+                    {markers.map((point) => (
+                        <g key={point.bucket}>
+                            <title>{`${point.label} · ${point.value === null ? 'No response time' : `${point.value} ms`} · ${point.status}`}</title>
+                            {point.status !== 'up' && (
+                                <line
+                                    x1={point.x}
+                                    x2={point.x}
+                                    y1={0}
+                                    y2={100}
+                                    stroke={tones[point.status]}
+                                    strokeWidth={4}
+                                    opacity={0.32}
+                                    vectorEffect="non-scaling-stroke"
+                                />
+                            )}
+                            {point.y !== null && (
+                                <line
+                                    x1={point.x}
+                                    x2={point.x}
+                                    y1={point.y}
+                                    y2={point.y}
+                                    stroke={tones[point.status]}
+                                    strokeWidth={5}
+                                    strokeLinecap="round"
+                                    vectorEffect="non-scaling-stroke"
+                                />
+                            )}
+                        </g>
+                    ))}
+                    <line
+                        x1={selected.x}
+                        x2={selected.x}
+                        y1={0}
+                        y2={100}
+                        stroke="var(--muted-foreground)"
+                        strokeDasharray="3 4"
+                        vectorEffect="non-scaling-stroke"
+                    />
+                    {selected.y !== null && (
+                        <line
+                            x1={selected.x}
+                            x2={selected.x}
+                            y1={selected.y}
+                            y2={selected.y}
+                            stroke={tones[selected.status]}
+                            strokeWidth={8}
+                            strokeLinecap="round"
+                            vectorEffect="non-scaling-stroke"
+                        />
+                    )}
+                </svg>
+            </div>
+            <div
+                aria-hidden="true"
+                className={
+                    points.length === 1
+                        ? 'col-start-2 text-center'
+                        : 'col-start-2 flex justify-between gap-2'
+                }
+            >
+                <span>{first.shortLabel}</span>
+                {points.length > 1 && <span>{last.shortLabel}</span>}
+            </div>
+            {points.length > 1 && (
+                <p id={helpId} className="sr-only">
+                    Use the arrow keys to inspect each interval. Home and End
+                    jump to the first and last.
+                </p>
+            )}
+        </figure>
     );
 }

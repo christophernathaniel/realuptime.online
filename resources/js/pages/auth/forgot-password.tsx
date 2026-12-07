@@ -18,31 +18,46 @@ export default function ForgotPassword({ status }: { status?: string }) {
     return (
         <AuthLayout
             title="Reset your password"
-            description="Enter the account email address and RealUptime will send you a reset link."
+            description="Enter your account email address to request a reset link."
         >
             <Head title="Forgot password" />
 
-            {status ? <div className={surfaceSuccessClass}>{status}</div> : null}
+            {status ? (
+                <div role="status" className={surfaceSuccessClass}>
+                    {status}
+                </div>
+            ) : null}
 
             <div className="space-y-6">
                 <Form action="/forgot-password" method="post">
                     {({ processing, errors }) => (
                         <div className="space-y-6">
                             <div className="grid gap-2.5">
-                                <Label htmlFor="email" className={surfaceLabelClass}>
+                                <Label
+                                    htmlFor="email"
+                                    className={surfaceLabelClass}
+                                >
                                     Email address
                                 </Label>
                                 <Input
                                     id="email"
-                                    type="text"
+                                    type="email"
                                     name="email"
+                                    aria-invalid={!!errors.email}
+                                    aria-describedby={
+                                        errors.email ? 'email-error' : undefined
+                                    }
                                     inputMode="email"
-                                    autoComplete="off"
+                                    autoComplete="email"
+                                    required
                                     autoFocus
                                     placeholder="email@example.com"
                                     className={surfaceInputClass}
                                 />
-                                <InputError message={errors.email} />
+                                <InputError
+                                    id="email-error"
+                                    message={errors.email}
+                                />
                             </div>
 
                             <Button

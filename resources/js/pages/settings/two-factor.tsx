@@ -1,9 +1,8 @@
 import { Form, Head } from '@inertiajs/react';
 import { ShieldBan, ShieldCheck } from 'lucide-react';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { PageCard } from '@/components/monitoring/page-card';
 import TwoFactorRecoveryCodes from '@/components/two-factor-recovery-codes';
-import TwoFactorSetupModal from '@/components/two-factor-setup-modal';
 import { Button } from '@/components/ui/button';
 import { useTwoFactorAuth } from '@/hooks/use-two-factor-auth';
 import MonitoringLayout from '@/layouts/monitoring-layout';
@@ -11,9 +10,12 @@ import SettingsLayout from '@/layouts/settings/layout';
 import {
     surfaceDangerButtonClass,
     surfaceMutedTextClass,
-    surfacePrimaryButtonClass,
 } from '@/lib/realuptime-theme';
 import { disable, enable } from '@/routes/two-factor';
+
+const TwoFactorSetupModal = lazy(
+    () => import('@/components/two-factor-setup-modal'),
+);
 
 type Props = {
     requiresConfirmation?: boolean;
@@ -42,24 +44,20 @@ export default function TwoFactor({
 
             <SettingsLayout
                 title="Two-factor authentication"
-                description="Require an authenticator code for sign-in so monitor access and alert settings are protected beyond a password."
+                description="Manage your authenticator app and recovery codes."
             >
-                <PageCard className="p-6 sm:p-7">
+                <PageCard className="p-5 sm:p-7">
                     <div className="space-y-6">
-                        <div>
-                            <h2 className="text-[20px] font-semibold tracking-[-0.04em] text-white">
-                                Authentication status
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <h2 className="font-ui text-lg font-semibold text-foreground">
+                                Authenticator app
                             </h2>
-                            <p className="mt-2 text-[14px] leading-6 text-[#9ca7b9]">
-                                Add a second sign-in factor before making changes to monitors, notifications, and account settings.
-                            </p>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-3">
                             <span
-                                className={twoFactorEnabled
-                                    ? 'inline-flex items-center gap-2 rounded-full border border-[#7c8cff]/25 bg-[#171c33] px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-[#dbe1ff]'
-                                    : 'inline-flex items-center gap-2 rounded-full border border-[#ff6b75]/20 bg-[#2a1621] px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-[#ffe6e8]'}
+                                className={
+                                    twoFactorEnabled
+                                        ? 'inline-flex items-center gap-2 rounded-full border border-primary bg-primary/20 px-3 py-1 text-xs font-semibold tracking-[0.1em] text-brand-ink uppercase'
+                                        : 'inline-flex items-center gap-2 rounded-full border border-border bg-muted px-3 py-1 text-xs font-semibold tracking-[0.1em] text-muted-foreground uppercase'
+                                }
                             >
                                 {twoFactorEnabled ? 'Enabled' : 'Disabled'}
                             </span>
@@ -86,24 +84,28 @@ export default function TwoFactor({
                                 )}
                             </Form>
                         ) : hasSetupData ? (
-                            <Button
+                            <button
+                                type="button"
                                 onClick={() => setShowSetupModal(true)}
-                                className={surfacePrimaryButtonClass}
+                                className="workspace-primary-action"
                             >
                                 <ShieldCheck className="size-4" />
                                 Continue setup
-                            </Button>
+                            </button>
                         ) : (
-                            <Form {...enable.form()} onSuccess={() => setShowSetupModal(true)}>
+                            <Form
+                                {...enable.form()}
+                                onSuccess={() => setShowSetupModal(true)}
+                            >
                                 {({ processing }) => (
-                                    <Button
+                                    <button
                                         type="submit"
                                         disabled={processing}
-                                        className={surfacePrimaryButtonClass}
+                                        className="workspace-primary-action"
                                     >
                                         <ShieldCheck className="size-4" />
                                         Enable 2FA
-                                    </Button>
+                                    </button>
                                 )}
                             </Form>
                         )}
@@ -118,17 +120,27 @@ export default function TwoFactor({
                     />
                 ) : null}
 
-                <TwoFactorSetupModal
-                    isOpen={showSetupModal}
-                    onClose={() => setShowSetupModal(false)}
-                    requiresConfirmation={requiresConfirmation}
-                    twoFactorEnabled={twoFactorEnabled}
-                    qrCodeSvg={qrCodeSvg}
-                    manualSetupKey={manualSetupKey}
-                    clearSetupData={clearSetupData}
-                    fetchSetupData={fetchSetupData}
-                    errors={errors}
-                />
+                {showSetupModal && (
+                    <Suspense
+                        fallback={
+                            <p role="status" className={surfaceMutedTextClass}>
+                                Opening authenticator setup…
+                            </p>
+                        }
+                    >
+                        <TwoFactorSetupModal
+                            isOpen
+                            onClose={() => setShowSetupModal(false)}
+                            requiresConfirmation={requiresConfirmation}
+                            twoFactorEnabled={twoFactorEnabled}
+                            qrCodeSvg={qrCodeSvg}
+                            manualSetupKey={manualSetupKey}
+                            clearSetupData={clearSetupData}
+                            fetchSetupData={fetchSetupData}
+                            errors={errors}
+                        />
+                    </Suspense>
+                )}
             </SettingsLayout>
         </MonitoringLayout>
     );

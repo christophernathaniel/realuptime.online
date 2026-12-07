@@ -1,86 +1,117 @@
-import { Link } from '@inertiajs/react';
-import { Check, CircleAlert, X } from 'lucide-react';
-import { marketingPlans } from '@/lib/marketing-content';
+import { Check, Clock3, Layers3 } from 'lucide-react';
+import { AccountLink } from '@/components/marketing/account-link';
+import type { MarketingPlan } from '@/lib/marketing-content';
 import { cn } from '@/lib/utils';
 
-export function PricingTable({
-    canRegister = true,
-}: {
-    canRegister?: boolean;
-}) {
+export function PricingTable({ plans }: { plans: MarketingPlan[] }) {
+    const price = new Intl.NumberFormat('en-GB', {
+        style: 'currency',
+        currency: 'GBP',
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
+    });
+
     return (
-        <div className="grid gap-6 xl:grid-cols-3">
-            {marketingPlans.map((plan) => (
-                <div
+        <div className="grid gap-4 md:grid-cols-3">
+            {plans.map((plan) => (
+                <article
                     key={plan.key}
                     className={cn(
-                        'relative overflow-hidden rounded-[30px] border p-7',
-                        plan.featured
-                            ? 'border-[#44d97b] bg-[#f5f7fb] text-[#16233c]'
-                            : 'border-[#d6dce8] bg-[#f5f7fb] text-[#16233c]',
+                        'flex flex-col rounded-lg border p-5 lg:p-7',
+                        plan.key === 'premium'
+                            ? 'border-[#5497a4] bg-[#eef9fa]'
+                            : 'border-[#dce4e9] bg-white',
                     )}
                 >
-                    {plan.badge ? (
-                        <div className="absolute inset-x-0 top-0 bg-[#44d97b] px-5 py-3 text-center text-[15px] font-semibold text-[#082039]">
-                            {plan.badge}
-                        </div>
-                    ) : null}
-                    <div className={cn(plan.badge && 'pt-8')}>
-                        <div className="flex items-start justify-between gap-4">
-                            <div>
-                                <div className="text-[16px] font-semibold uppercase tracking-[0.22em] text-[#71809b]">Plan</div>
-                                <h3 className="mt-3 text-[38px] font-semibold tracking-[-0.07em] text-[#16233c] sm:text-[40px]">
-                                    {plan.name}
-                                    <span className="text-[#44d97b]">.</span>
-                                </h3>
-                            </div>
-                            <div className="shrink-0 rounded-full bg-[#dff8e8] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#1d7e49] sm:px-4 sm:text-[11px]">
-                                {plan.interval}
-                            </div>
-                        </div>
-                        <div className="mt-6 flex items-end gap-2">
-                            <span className="text-[16px] text-[#71809b]">from</span>
-                            <span className="text-[46px] font-semibold leading-none tracking-[-0.08em] text-[#16233c] sm:text-[50px]">
-                                {plan.monthlyPriceLabel}
-                            </span>
-                            <span className="pb-1.5 text-[16px] text-[#71809b]">/ month</span>
-                        </div>
-                        <p className="mt-3 max-w-[38ch] text-[18px] leading-8 text-[#60708d]">{plan.description}</p>
-                        <div className="mt-8 rounded-[22px] border border-[#d6dce8] bg-white px-5 py-5">
-                            <div className="text-[30px] font-semibold tracking-[-0.07em] text-[#16233c] sm:text-[32px]">{plan.monitors}</div>
-                            <div className="mt-2 text-[16px] text-[#60708d]">Monthly billing is live today with self-serve upgrades from inside the app.</div>
-                        </div>
-                        <Link
-                            href={canRegister ? '/register' : '/login'}
-                            className={cn(
-                                'mt-8 inline-flex h-14 w-full items-center justify-center rounded-full text-[16px] font-semibold transition sm:text-[17px]',
-                                plan.featured ? 'bg-[#44d97b] text-[#082039] hover:bg-[#37c86a]' : 'bg-[#18253e] text-white hover:bg-[#223251]',
-                            )}
-                        >
-                            {plan.cta}
-                        </Link>
-                        <div className="mt-8 space-y-4">
-                            {plan.features.map((feature) => (
-                                <div key={feature.label} className="flex items-start gap-3 text-[17px] leading-7 text-[#16233c]">
-                                    {feature.included ? (
-                                        <span className="mt-1 inline-flex size-6 items-center justify-center rounded-full bg-[#44d97b] text-[#082039]">
-                                            <Check className="size-4" />
-                                        </span>
-                                    ) : feature.muted ? (
-                                        <span className="mt-1 inline-flex size-6 items-center justify-center rounded-full bg-[#ffe7b0] text-[#86600a]">
-                                            <CircleAlert className="size-4" />
-                                        </span>
-                                    ) : (
-                                        <span className="mt-1 inline-flex size-6 items-center justify-center rounded-full bg-[#ffd7da] text-[#b33d46]">
-                                            <X className="size-4" />
-                                        </span>
-                                    )}
-                                    <span className={cn(feature.muted && 'text-[#60708d]')}>{feature.label}</span>
-                                </div>
-                            ))}
-                        </div>
+                    <h3 className="text-xl font-semibold">{plan.label}</h3>
+                    <p className="mt-1.5 text-sm leading-6 text-slate-600">
+                        {
+                            {
+                                free: 'Basic uptime checks for your first services.',
+                                premium:
+                                    'Alerts and status updates for a shared workspace.',
+                                ultra: 'More capacity for a larger service portfolio.',
+                            }[plan.key]
+                        }
+                    </p>
+                    <div className="mt-6">
+                        <span className="text-4xl font-semibold tracking-tight">
+                            {price.format(plan.monthlyPricePence / 100)}
+                        </span>
+                        <span className="ml-1.5 text-sm text-slate-600">
+                            / month
+                        </span>
                     </div>
-                </div>
+                    <ul className="mt-6 space-y-3 border-t border-[#cfdddf] pt-5 text-sm">
+                        <li className="flex items-center gap-2">
+                            <Layers3
+                                aria-hidden="true"
+                                className="size-4 text-[#106678]"
+                            />
+                            {plan.monitorLimit} monitors
+                        </li>
+                        <li className="flex items-center gap-2">
+                            <Clock3
+                                aria-hidden="true"
+                                className="size-4 text-[#106678]"
+                            />
+                            Checks every{' '}
+                            {plan.intervalSeconds % 60 === 0
+                                ? plan.intervalSeconds === 60
+                                    ? 'minute'
+                                    : plan.intervalSeconds / 60 + ' minutes'
+                                : plan.intervalSeconds + ' seconds'}
+                        </li>
+                        {(plan.advancedFeatures
+                            ? [
+                                  'Custom check settings',
+                                  'Team access and status pages',
+                                  'Scheduled maintenance',
+                              ]
+                            : [
+                                  'HTTP, TCP and ping checks',
+                                  'Email alerts',
+                                  'Response times and incident history',
+                              ]
+                        ).map((feature) => (
+                            <li
+                                key={feature}
+                                className="flex items-start gap-2"
+                            >
+                                <Check
+                                    className="mt-0.5 size-4 shrink-0 text-[#106678]"
+                                    aria-hidden="true"
+                                />
+                                {feature}
+                            </li>
+                        ))}
+                        {plan.downtimeWebhooks && (
+                            <li className="flex items-center gap-2">
+                                <Check
+                                    className="size-4 text-[#106678]"
+                                    aria-hidden="true"
+                                />
+                                Downtime webhooks
+                            </li>
+                        )}
+                    </ul>
+                    <div className="mt-auto pt-7">
+                        <AccountLink
+                            label={
+                                plan.key === 'free'
+                                    ? 'Start free'
+                                    : 'Get started'
+                            }
+                            membership
+                            className={cn(
+                                'w-full',
+                                plan.key === 'premium'
+                                    ? 'marketing-button-primary'
+                                    : 'marketing-button-outline',
+                            )}
+                        />
+                    </div>
+                </article>
             ))}
         </div>
     );

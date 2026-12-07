@@ -11,17 +11,14 @@ export default function Appearance() {
 
             <SettingsLayout
                 title="Appearance"
-                description="Choose how RealUptime should render the interface on this device."
+                description="Choose a colour scheme for this device."
             >
-                <PageCard className="p-6 sm:p-7">
+                <PageCard className="p-5 sm:p-7">
                     <div className="space-y-6">
                         <div>
-                            <h2 className="text-[20px] font-semibold tracking-[-0.04em] text-white">
+                            <h2 className="font-ui text-lg font-semibold text-foreground">
                                 Theme preference
                             </h2>
-                            <p className="mt-2 text-[14px] leading-6 text-[#8fa0bf]">
-                                Pick the interface mode that feels right for long sessions in the monitoring dashboard.
-                            </p>
                         </div>
 
                         <AppearanceTabs />

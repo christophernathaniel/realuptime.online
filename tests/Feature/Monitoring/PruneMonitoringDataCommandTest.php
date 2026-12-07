@@ -6,6 +6,7 @@ use App\Models\Incident;
 use App\Models\Monitor;
 use App\Models\NotificationLog;
 use App\Models\User;
+use App\Services\Monitoring\MonitoringDataPruner;
 use App\Services\Monitoring\MonitorPresenter;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Schedule;
@@ -134,7 +135,7 @@ it('rolls check history through both granularities and expires it after two year
     ]);
 
     $this->artisan('realuptime:prune-monitoring-data')
-        ->expectsOutput('Deleted 3 notification logs. Compacted 3000 check results into 100 15-minute buckets and 96 15-minute buckets into 1 daily buckets. Deleted 1 expired check results and 1 expired rollups.')
+        ->expectsOutput('Deleted 3 notification logs and 0 excess degraded performance incidents. Compacted 3000 check results into 100 15-minute buckets and 96 15-minute buckets into 1 daily buckets. Deleted 1 expired check results and 1 expired rollups.')
         ->assertSuccessful();
 
     expect(NotificationLog::query()->count())->toBe(1)
@@ -191,7 +192,7 @@ it('rolls check history through both granularities and expires it after two year
     ]);
 
     $this->artisan('realuptime:prune-monitoring-data')
-        ->expectsOutput('Deleted 0 notification logs. Compacted 1 check results into 1 15-minute buckets and 0 15-minute buckets into 0 daily buckets. Deleted 0 expired check results and 0 expired rollups.')
+        ->expectsOutput('Deleted 0 notification logs and 0 excess degraded performance incidents. Compacted 1 check results into 1 15-minute buckets and 0 15-minute buckets into 0 daily buckets. Deleted 0 expired check results and 0 expired rollups.')
         ->assertSuccessful();
 
     expect(CheckResultRollup::query()
@@ -202,11 +203,111 @@ it('rolls check history through both granularities and expires it after two year
             ->sum('down_checks'))->toBe(2);
 
     $this->artisan('realuptime:prune-monitoring-data')
-        ->expectsOutput('Deleted 0 notification logs. Compacted 0 check results into 0 15-minute buckets and 0 15-minute buckets into 0 daily buckets. Deleted 0 expired check results and 0 expired rollups.')
+        ->expectsOutput('Deleted 0 notification logs and 0 excess degraded performance incidents. Compacted 0 check results into 0 15-minute buckets and 0 15-minute buckets into 0 daily buckets. Deleted 0 expired check results and 0 expired rollups.')
         ->assertSuccessful();
 
     expect(CheckResultRollup::query()->count())->toBe(5);
 
+});
+
+it('keeps only the newest resolved degraded incidents per account without deleting graph data', function () {
+    $now = CarbonImmutable::parse('2026-07-21 12:00:00');
+    CarbonImmutable::setTestNow($now);
+    config()->set('realuptime.retention.degraded_incidents_per_account', 100);
+
+    $createMonitor = fn (User $user, string $name): Monitor => Monitor::query()->create([
+        'user_id' => $user->id,
+        'name' => $name,
+        'type' => Monitor::TYPE_HTTP,
+        'status' => Monitor::STATUS_UP,
+        'target' => 'https://example.com/health',
+        'request_method' => 'GET',
+        'interval_seconds' => 60,
+        'timeout_seconds' => 15,
+        'retry_limit' => 2,
+        'region' => 'North America',
+        'last_checked_at' => $now->subMinute(),
+    ]);
+
+    $accountA = User::factory()->create();
+    $accountAMonitors = [
+        $createMonitor($accountA, 'Primary API'),
+        $createMonitor($accountA, 'Secondary API'),
+    ];
+    $accountB = User::factory()->create();
+    $accountBMonitor = $createMonitor($accountB, 'Customer site');
+
+    $accountAIncidentIds = collect(range(0, 104))->map(function (int $index) use ($accountAMonitors, $now): int {
+        $startedAt = $now->subMinutes(300)->addMinutes($index);
+
+        return Incident::query()->create([
+            'monitor_id' => $accountAMonitors[$index < 60 ? 0 : 1]->id,
+            'started_at' => $startedAt,
+            'resolved_at' => $startedAt->addMinute(),
+            'duration_seconds' => 60,
+            'type' => Incident::TYPE_DEGRADED_PERFORMANCE,
+            'severity' => Incident::SEVERITY_WARNING,
+            'reason' => 'Historical latency warning.',
+        ])->id;
+    });
+    $accountBIncidentIds = collect(range(0, 101))->map(function (int $index) use ($accountBMonitor, $now): int {
+        $startedAt = $now->subMinutes(300)->addMinutes($index);
+
+        return Incident::query()->create([
+            'monitor_id' => $accountBMonitor->id,
+            'started_at' => $startedAt,
+            'resolved_at' => $startedAt->addMinute(),
+            'duration_seconds' => 60,
+            'type' => Incident::TYPE_DEGRADED_PERFORMANCE,
+            'severity' => Incident::SEVERITY_WARNING,
+            'reason' => 'Historical latency warning.',
+        ])->id;
+    });
+    $openIncident = Incident::query()->create([
+        'monitor_id' => $accountAMonitors[0]->id,
+        'started_at' => $now->subDay(),
+        'type' => Incident::TYPE_DEGRADED_PERFORMANCE,
+        'severity' => Incident::SEVERITY_WARNING,
+        'reason' => 'Active latency warning.',
+    ]);
+    $downtimeIncident = Incident::query()->create([
+        'monitor_id' => $accountAMonitors[0]->id,
+        'started_at' => $now->subYear(),
+        'resolved_at' => $now->subYear()->addMinute(),
+        'duration_seconds' => 60,
+        'type' => Incident::TYPE_DOWNTIME,
+        'severity' => Incident::SEVERITY_MAJOR,
+        'reason' => 'Historical outage.',
+    ]);
+    $graphResult = CheckResult::query()->create([
+        'monitor_id' => $accountAMonitors[0]->id,
+        'status' => 'up',
+        'checked_at' => $now->subMinute(),
+        'attempts' => 1,
+        'response_time_ms' => 850,
+        'http_status_code' => 200,
+        'meta' => ['slow' => true],
+    ]);
+
+    $result = app(MonitoringDataPruner::class)->prune($now);
+
+    expect($result['degraded_incidents_deleted'])->toBe(7)
+        ->and(Incident::query()
+            ->whereHas('monitor', fn ($query) => $query->where('user_id', $accountA->id))
+            ->where('type', Incident::TYPE_DEGRADED_PERFORMANCE)
+            ->whereNotNull('resolved_at')
+            ->count())->toBe(100)
+        ->and(Incident::query()
+            ->whereHas('monitor', fn ($query) => $query->where('user_id', $accountB->id))
+            ->where('type', Incident::TYPE_DEGRADED_PERFORMANCE)
+            ->whereNotNull('resolved_at')
+            ->count())->toBe(100)
+        ->and(Incident::query()->whereKey($accountAIncidentIds->take(5)->all())->count())->toBe(0)
+        ->and(Incident::query()->whereKey($accountAIncidentIds->take(-100)->all())->count())->toBe(100)
+        ->and(Incident::query()->whereKey($accountBIncidentIds->take(2)->all())->count())->toBe(0)
+        ->and(Incident::query()->whereKey($openIncident->id)->exists())->toBeTrue()
+        ->and(Incident::query()->whereKey($downtimeIncident->id)->exists())->toBeTrue()
+        ->and(CheckResult::query()->whereKey($graphResult->id)->exists())->toBeTrue();
 });
 
 function insertCheckResults(

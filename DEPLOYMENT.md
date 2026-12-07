@@ -44,6 +44,7 @@ Set these before production traffic:
 - `REALUPTIME_HEARTBEAT_RATE_LIMIT_PER_MINUTE=12`
 - `REALUPTIME_AUTOMATIC_PRUNING_ENABLED=true`
 - `REALUPTIME_PRUNE_AT=03:15`
+- `REALUPTIME_DEGRADED_INCIDENT_LIMIT=100`
 - `STRIPE_KEY`
 - `STRIPE_SECRET`
 - `STRIPE_WEBHOOK_SECRET`
@@ -69,7 +70,7 @@ Granting the configured account automatically removes stale admin flags from eve
 
 ## Stripe billing
 
-Create one GBP monthly recurring Stripe Price for Premium and one for Ultra. Put the resulting `price_...` identifiers in `STRIPE_PREMIUM_PRICE_ID` and `STRIPE_ULTRA_PRICE_ID`.
+Create a GBP monthly recurring Stripe Price of £25 for Premium and £60 for Ultra. Stripe prices are immutable, so create new prices when changing these amounts, archive the old prices after existing subscriptions have been migrated, and put the new `price_...` identifiers in `STRIPE_PREMIUM_PRICE_ID` and `STRIPE_ULTRA_PRICE_ID`.
 
 Register this signed webhook endpoint in Stripe Workbench:
 
@@ -155,7 +156,7 @@ php artisan schedule:work
 
 Register this as a managed, always-running service in the production platform alongside the queue workers. It is not a command that should be started manually after each deployment.
 
-The scheduler automatically runs monitoring data retention every day at `REALUPTIME_PRUNE_AT` in the application timezone. Laravel starts it as an isolated background process with a six-hour overlap lock and single-server coordination, and logs both completion totals and failures. A large compaction therefore cannot block the scheduler or occupy a monitor queue worker. Do not add a second cleanup cron entry or run the pruning command routinely.
+The scheduler automatically runs monitoring data retention every day at `REALUPTIME_PRUNE_AT` in the application timezone. It retains every open degraded-performance incident and the newest `REALUPTIME_DEGRADED_INCIDENT_LIMIT` resolved degraded incidents per account; this incident cleanup does not remove the check results or rollups used by uptime and latency charts. Laravel starts retention as an isolated background process with a six-hour overlap lock and single-server coordination, and logs both completion totals and failures. A large compaction therefore cannot block the scheduler or occupy a monitor queue worker. Do not add a second cleanup cron entry or run the pruning command routinely.
 
 ### Dedicated dispatcher
 

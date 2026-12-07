@@ -33,8 +33,9 @@ class PruneMonitoringData extends Command
         Log::info('Monitoring data retention completed.', $result);
 
         $this->info(sprintf(
-            'Deleted %d notification logs. Compacted %d check results into %d 15-minute buckets and %d 15-minute buckets into %d daily buckets. Deleted %d expired check results and %d expired rollups.',
+            'Deleted %d notification logs and %d excess degraded performance incidents. Compacted %d check results into %d 15-minute buckets and %d 15-minute buckets into %d daily buckets. Deleted %d expired check results and %d expired rollups.',
             $result['notification_logs_deleted'],
+            $result['degraded_incidents_deleted'],
             $result['raw_results_rolled'],
             $result['fine_rollups_written'],
             $result['fine_rollups_compacted'],

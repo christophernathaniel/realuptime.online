@@ -36,26 +36,35 @@ export default function Login({
     canRegister,
     oauthProviders,
 }: Props) {
-    const hasOAuthProviders = oauthProviders.length > 0;
+    const hasOAuthProviders = oauthProviders.some(
+        (provider) => provider.enabled,
+    );
 
     return (
         <AuthLayout
             title="Sign in"
-            description="Access your monitoring workspace, incidents, email alerts, and status pages."
+            description="Sign in to your RealUptime workspace."
             variant="form-only"
         >
             <Head title="Log in" />
 
-            {status ? <div className={surfaceSuccessClass}>{status}</div> : null}
+            {status ? (
+                <div role="status" className={surfaceSuccessClass}>
+                    {status}
+                </div>
+            ) : null}
 
             {hasOAuthProviders ? (
                 <>
-                    <OAuthProviderButtons providers={oauthProviders} className="mb-6" />
+                    <OAuthProviderButtons
+                        providers={oauthProviders}
+                        className="mb-6"
+                    />
 
-                    <div className="mb-6 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.26em] text-[#6f82a3]">
-                        <span className="h-px flex-1 bg-white/8" />
+                    <div className="mb-6 flex items-center gap-3 font-ui text-xs font-semibold tracking-[0.1em] text-muted-foreground uppercase">
+                        <span className="h-px flex-1 bg-border" />
                         Or use email
-                        <span className="h-px flex-1 bg-white/8" />
+                        <span className="h-px flex-1 bg-border" />
                     </div>
                 </>
             ) : null}
@@ -69,34 +78,45 @@ export default function Login({
                     <>
                         <div className="grid gap-5">
                             <div className="grid gap-2.5">
-                                <Label htmlFor="email" className={surfaceLabelClass}>
+                                <Label
+                                    htmlFor="email"
+                                    className={surfaceLabelClass}
+                                >
                                     Email address
                                 </Label>
                                 <Input
                                     id="email"
-                                    type="text"
+                                    type="email"
                                     name="email"
+                                    aria-invalid={!!errors.email}
+                                    aria-describedby={
+                                        errors.email ? 'email-error' : undefined
+                                    }
                                     required
                                     autoFocus
-                                    tabIndex={1}
                                     inputMode="email"
                                     autoComplete="email"
                                     placeholder="email@example.com"
                                     className={surfaceInputClass}
                                 />
-                                <InputError message={errors.email} />
+                                <InputError
+                                    id="email-error"
+                                    message={errors.email}
+                                />
                             </div>
 
                             <div className="grid gap-2.5">
                                 <div className="flex items-center gap-3">
-                                    <Label htmlFor="password" className={surfaceLabelClass}>
+                                    <Label
+                                        htmlFor="password"
+                                        className={surfaceLabelClass}
+                                    >
                                         Password
                                     </Label>
                                     {canResetPassword ? (
                                         <TextLink
                                             href="/forgot-password"
                                             className="ml-auto text-sm"
-                                            tabIndex={5}
                                         >
                                             Forgot password?
                                         </TextLink>
@@ -106,32 +126,41 @@ export default function Login({
                                     id="password"
                                     type="password"
                                     name="password"
+                                    aria-invalid={!!errors.password}
+                                    aria-describedby={
+                                        errors.password
+                                            ? 'password-error'
+                                            : undefined
+                                    }
                                     required
-                                    tabIndex={2}
                                     autoComplete="current-password"
                                     placeholder="Password"
                                     className={surfaceInputClass}
                                 />
-                                <InputError message={errors.password} />
+                                <InputError
+                                    id="password-error"
+                                    message={errors.password}
+                                />
                             </div>
 
-                            <div className="flex items-center gap-3 rounded-[18px] border border-white/8 bg-[#101b2f]/72 px-4 py-3">
+                            <div className="flex items-center gap-3">
                                 <Checkbox
                                     id="remember"
                                     name="remember"
-                                    tabIndex={3}
                                     className={surfaceCheckboxClass}
                                 />
-                                <Label htmlFor="remember" className="text-sm text-[#dce6fb]">
+                                <Label
+                                    htmlFor="remember"
+                                    className="cursor-pointer text-sm text-foreground"
+                                >
                                     Keep this device signed in
                                 </Label>
                             </div>
 
                             <Button
                                 type="submit"
-                                className={surfacePrimaryButtonClass}
-                                tabIndex={4}
                                 disabled={processing}
+                                className={surfacePrimaryButtonClass}
                                 data-test="login-button"
                             >
                                 {processing ? <Spinner /> : null}
@@ -140,11 +169,11 @@ export default function Login({
                         </div>
 
                         {canRegister ? (
-                            <div className={`text-center ${surfaceMutedTextClass}`}>
+                            <div
+                                className={`text-center ${surfaceMutedTextClass}`}
+                            >
                                 Don&apos;t have an account?{' '}
-                                <TextLink href="/register" tabIndex={5}>
-                                    Create one
-                                </TextLink>
+                                <TextLink href="/register">Create one</TextLink>
                             </div>
                         ) : null}
                     </>

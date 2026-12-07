@@ -1,23 +1,15 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
-import {
-    BadgeCheck,
-    KeyRound,
-    MailPlus,
-    Shield,
-    UserRound,
-    Users,
-} from 'lucide-react';
-import InputError from '@/components/input-error';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { ArrowUpRight, MailOpen } from 'lucide-react';
+import { confirmAction } from '@/components/monitoring/confirm-action';
+import { EditorDisclosure } from '@/components/monitoring/editor-disclosure';
 import { PageCard } from '@/components/monitoring/page-card';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import MonitoringLayout from '@/layouts/monitoring-layout';
+import { WorkspaceEmpty } from '@/components/monitoring/workspace-empty';
+import { WorkspacePageHeader } from '@/components/monitoring/workspace-page-header';
 import {
-    surfaceInputClass,
-    surfaceLabelClass,
-    surfacePrimaryButtonClass,
-} from '@/lib/realuptime-theme';
+    WorkspaceViews,
+    workspaceViewUrl,
+} from '@/components/monitoring/workspace-views';
+import MonitoringLayout from '@/layouts/monitoring-layout';
 
 type TeamPageProps = {
     teamWorkspace: {
@@ -75,273 +67,343 @@ export default function TeamPage({
     acceptedMembers,
     pendingInvitations,
 }: TeamPageProps) {
-    const invitationForm = useForm(formDefaults);
-
+    const invitation = useForm(formDefaults);
+    const { url } = usePage();
+    const requested = new URL(url, 'http://localhost').searchParams.get('view');
+    const current =
+        requested === 'invitations' || requested === 'workspace'
+            ? requested
+            : 'members';
+    const views = [
+        { key: 'members', label: 'Members', count: acceptedMembers.length },
+        {
+            key: 'invitations',
+            label: 'Invitations',
+            count: pendingInvitations.length,
+        },
+        { key: 'workspace', label: 'Workspace details' },
+    ];
     return (
         <MonitoringLayout>
-            <Head title="Workspace access" />
-            <div className="space-y-5">
-                <div>
-                    <h1 className="text-[40px] font-semibold tracking-[-0.06em] text-white lg:text-[46px]">
-                        Workspace access<span className="text-[#7c8cff]">.</span>
-                    </h1>
-                    <div className="mt-2 max-w-[780px] text-[16px] text-[#9ca7b9]">
-                        Invite teammates into this workspace, track accepted access, and remove members when they no longer need access.
-                    </div>
-                    {!teamWorkspace.isOwner ? (
-                        <div className="mt-4 inline-flex rounded-full border border-[#7c8cff]/20 bg-[#171c33] px-4 py-2 text-sm text-[#dbe1ff]">
-                            You are currently viewing {owner.name}&apos;s shared workspace.
-                        </div>
-                    ) : null}
-                </div>
-
-                <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
-                    <section className="space-y-5">
-                        {canInvite ? (
-                            <PageCard className="space-y-5 p-6">
-                                <div className="flex items-center gap-3 text-[24px] font-semibold text-white">
-                                    <MailPlus className="size-5 text-[#7c8cff]" />
-                                    Invite collaborator
-                                </div>
-                                <div className="text-[15px] text-[#9ca7b9]">
-                                    Invitations are sent by email. The recipient signs in with that email address, accepts the invitation, and gets access to this workspace.
-                                </div>
-
-                                <form
-                                    onSubmit={(event) => {
-                                        event.preventDefault();
-                                        invitationForm.post('/team-members/invitations', {
-                                            preserveScroll: true,
-                                        });
-                                    }}
-                                    className="space-y-4"
+            <Head title="Team" />
+            <div className="space-y-6">
+                <WorkspacePageHeader
+                    title="Team"
+                    description={
+                        teamWorkspace.isOwner
+                            ? 'Manage the people who can access your workspace.'
+                            : `Members and invitations for ${owner.name}’s workspace.`
+                    }
+                    actions={
+                        canInvite && (
+                            <EditorDisclosure label="Invite member" primary>
+                                {(close) => (
+                                    <form
+                                        className="space-y-5"
+                                        onSubmit={(e) => {
+                                            e.preventDefault();
+                                            invitation.post(
+                                                '/team-members/invitations',
+                                                {
+                                                    preserveScroll: true,
+                                                    onSuccess: (page) => {
+                                                        invitation.reset();
+                                                        close();
+                                                        if (
+                                                            current !==
+                                                            'invitations'
+                                                        )
+                                                            router.push({
+                                                                url: workspaceViewUrl(
+                                                                    page.url,
+                                                                    'invitations',
+                                                                ),
+                                                                preserveState: true,
+                                                                preserveScroll: true,
+                                                            });
+                                                    },
+                                                },
+                                            );
+                                        }}
+                                    >
+                                        <p className="text-sm leading-relaxed text-muted-foreground">
+                                            We’ll email an invitation to join{' '}
+                                            {teamWorkspace.name}. The recipient
+                                            must sign in with the invited email
+                                            address.
+                                        </p>
+                                        <label className="grid gap-2 text-sm font-medium">
+                                            Email address
+                                            <input
+                                                type="email"
+                                                required
+                                                autoComplete="email"
+                                                placeholder="teammate@example.com"
+                                                value={invitation.data.email}
+                                                onChange={(e) =>
+                                                    invitation.setData(
+                                                        'email',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                className="min-h-11 rounded-lg border border-border bg-background px-3 text-sm"
+                                            />
+                                        </label>
+                                        {invitation.errors.email && (
+                                            <p
+                                                role="alert"
+                                                className="text-sm text-negative"
+                                            >
+                                                {invitation.errors.email}
+                                            </p>
+                                        )}
+                                        <button
+                                            type="submit"
+                                            disabled={invitation.processing}
+                                            className="workspace-primary-action"
+                                        >
+                                            Send invitation
+                                        </button>
+                                    </form>
+                                )}
+                            </EditorDisclosure>
+                        )
+                    }
+                />
+                <WorkspaceViews
+                    current={current}
+                    views={views}
+                    label="Team views"
+                />
+                {current === 'members' && (
+                    <PageCard className="overflow-hidden">
+                        <h2 className="border-b border-border px-5 py-4 font-semibold">
+                            Workspace members
+                        </h2>
+                        <ul className="divide-y divide-border">
+                            {acceptedMembers.map((member) => (
+                                <li
+                                    key={member.id}
+                                    className="flex flex-wrap items-center gap-3 px-5 py-4"
                                 >
-                                    <div className="grid gap-2.5">
-                                        <Label htmlFor="email" className={surfaceLabelClass}>
-                                            Teammate email
-                                        </Label>
-                                        <Input
-                                            id="email"
-                                            name="email"
-                                            value={invitationForm.data.email}
-                                            onChange={(event) =>
-                                                invitationForm.setData('email', event.currentTarget.value)
-                                            }
-                                            placeholder="teammate@example.com"
-                                            className={surfaceInputClass}
-                                        />
-                                        <InputError message={invitationForm.errors.email} />
-                                    </div>
-
-                                    <Button
-                                        type="submit"
-                                        disabled={invitationForm.processing}
-                                        className={surfacePrimaryButtonClass}
+                                    <span
+                                        aria-hidden
+                                        className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-sm font-semibold"
                                     >
-                                        Send invitation
-                                    </Button>
-                                </form>
-                            </PageCard>
-                        ) : null}
-
-                        <PageCard className="space-y-5 p-6">
-                            <div className="flex items-center gap-3 text-[24px] font-semibold text-white">
-                                <Users className="size-5 text-[#7c8cff]" />
-                                Accepted members
-                            </div>
-                            <div className="grid gap-3">
-                                {acceptedMembers.map((member) => (
-                                    <div
-                                        key={member.id}
-                                        className="flex flex-col gap-4 rounded-[18px] bg-[#171d28] px-5 py-5 sm:flex-row sm:items-center sm:justify-between"
-                                    >
-                                        <div>
-                                            <div className="flex items-center gap-2 text-[16px] font-semibold text-white">
-                                                {member.name}
-                                                <span className="rounded-full border border-white/8 px-2 py-0.5 text-[11px] uppercase tracking-[0.18em] text-[#9ca7b9]">
-                                                    {member.statusLabel}
+                                        {member.name
+                                            .trim()
+                                            .charAt(0)
+                                            .toUpperCase()}
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                        <p className="text-sm font-semibold break-words">
+                                            {member.name}
+                                            {member.isCurrentUser && (
+                                                <span className="ml-1 font-normal text-muted-foreground">
+                                                    (you)
                                                 </span>
-                                                {member.isCurrentUser ? (
-                                                    <span className="rounded-full border border-[#7c8cff]/20 bg-[#171c33] px-2 py-0.5 text-[11px] uppercase tracking-[0.18em] text-[#dbe1ff]">
-                                                        You
-                                                    </span>
-                                                ) : null}
-                                            </div>
-                                            <div className="mt-1 text-sm text-[#9ca7b9]">{member.email}</div>
-                                            <div className="mt-2 text-[12px] text-[#7081a2]">
-                                                {member.acceptedAt ? `Accepted ${member.acceptedAt}` : 'Accepted'}
-                                            </div>
-                                        </div>
-
-                                        {member.removable && member.invitationId ? (
+                                            )}
+                                        </p>
+                                        <p className="mt-0.5 text-sm break-all text-muted-foreground">
+                                            {member.email}
+                                        </p>
+                                        {member.acceptedAt && (
+                                            <p className="mt-1 text-xs text-muted-foreground">
+                                                Joined {member.acceptedAt}
+                                            </p>
+                                        )}
+                                    </div>
+                                    <span className="rounded-full border border-border px-2.5 py-1 text-xs">
+                                        {member.statusLabel}
+                                    </span>
+                                    {member.removable &&
+                                        member.invitationId !== null && (
                                             <button
                                                 type="button"
-                                                onClick={() =>
-                                                    router.delete(`/team-members/invitations/${member.invitationId}`, {
-                                                        preserveScroll: true,
-                                                    })
-                                                }
-                                                className="inline-flex h-11 items-center justify-center rounded-[16px] border border-white/10 bg-[#101b2f] px-4 text-sm font-medium text-[#dce6fb] transition hover:bg-[#16253f] hover:text-white"
-                                            >
-                                                {teamWorkspace.isOwner ? 'Remove access' : 'Leave workspace'}
-                                            </button>
-                                        ) : null}
-                                    </div>
-                                ))}
-                            </div>
-                        </PageCard>
-
-                        <PageCard className="space-y-4 p-6">
-                            <div className="text-[22px] font-semibold text-white">Pending invitations</div>
-                            <div className="grid gap-3">
-                                {pendingInvitations.length === 0 ? (
-                                    <div className="rounded-[18px] bg-[#171d28] px-5 py-5 text-[15px] text-[#9ca7b9]">
-                                        No pending invitations.
-                                    </div>
-                                ) : (
-                                    pendingInvitations.map((invitation) => (
-                                        <div
-                                            key={invitation.id}
-                                            className="flex flex-col gap-4 rounded-[18px] bg-[#171d28] px-5 py-5 sm:flex-row sm:items-center sm:justify-between"
-                                        >
-                                            <div>
-                                                <div className="text-[16px] font-semibold text-white">{invitation.email}</div>
-                                                <div className="mt-1 text-sm text-[#9ca7b9]">
-                                                    Invited {invitation.invitedAt}
-                                                </div>
-                                            </div>
-
-                                            {invitation.removable ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        router.delete(`/team-members/invitations/${invitation.id}`, {
-                                                            preserveScroll: true,
+                                                className="min-h-9 rounded-lg px-2 text-xs font-medium text-negative hover:bg-negative/10"
+                                                onClick={async () => {
+                                                    if (
+                                                        await confirmAction({
+                                                            title: member.isCurrentUser
+                                                                ? 'Leave workspace?'
+                                                                : 'Remove member?',
+                                                            description:
+                                                                member.isCurrentUser
+                                                                    ? `You will lose access to “${teamWorkspace.name}”.`
+                                                                    : `${member.name} will lose access to “${teamWorkspace.name}”.`,
+                                                            confirmLabel:
+                                                                member.isCurrentUser
+                                                                    ? 'Leave workspace'
+                                                                    : 'Remove member',
+                                                            destructive: true,
                                                         })
-                                                    }
-                                                    className="inline-flex h-11 items-center justify-center rounded-[16px] border border-white/10 bg-[#101b2f] px-4 text-sm font-medium text-[#dce6fb] transition hover:bg-[#16253f] hover:text-white"
-                                                >
-                                                    Cancel invitation
-                                                </button>
-                                            ) : null}
-                                        </div>
-                                    ))
-                                )}
-                            </div>
-                        </PageCard>
-
-                        <PageCard className="space-y-4 p-6">
-                            <div className="text-[22px] font-semibold text-white">Account shortcuts</div>
-                            <div className="grid gap-3">
-                                {links.map((link) => (
-                                    <Link
-                                        key={link.href}
-                                        href={link.href}
-                                        className="rounded-[16px] border border-white/8 bg-[#171d28] px-5 py-4 text-[15px] text-[#dce6fb] transition hover:border-white/14 hover:bg-[#162139]"
+                                                    )
+                                                        router.delete(
+                                                            `/team-members/invitations/${member.invitationId}`,
+                                                            {
+                                                                preserveScroll: true,
+                                                            },
+                                                        );
+                                                }}
+                                            >
+                                                {member.isCurrentUser
+                                                    ? 'Leave workspace'
+                                                    : 'Remove'}
+                                            </button>
+                                        )}
+                                </li>
+                            ))}
+                        </ul>
+                    </PageCard>
+                )}
+                {current === 'invitations' &&
+                    (pendingInvitations.length === 0 ? (
+                        <WorkspaceEmpty
+                            icon={MailOpen}
+                            title="No pending invitations"
+                            description={
+                                canInvite
+                                    ? 'Invite a member by email to give them access to this workspace.'
+                                    : 'Outstanding email invitations appear here.'
+                            }
+                        />
+                    ) : (
+                        <PageCard className="overflow-hidden">
+                            <h2 className="border-b border-border px-5 py-4 font-semibold">
+                                Pending invitations
+                            </h2>
+                            <ul className="divide-y divide-border">
+                                {pendingInvitations.map((invite) => (
+                                    <li
+                                        key={invite.id}
+                                        className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"
                                     >
-                                        {link.label}
-                                    </Link>
+                                        <div className="min-w-0">
+                                            <p className="text-sm font-semibold break-all">
+                                                {invite.email}
+                                            </p>
+                                            <p className="mt-1 text-xs text-muted-foreground">
+                                                Invited {invite.invitedAt}
+                                            </p>
+                                        </div>
+                                        {invite.removable && (
+                                            <button
+                                                type="button"
+                                                className="min-h-9 rounded-lg px-2 text-xs font-medium text-negative hover:bg-negative/10"
+                                                onClick={async () => {
+                                                    if (
+                                                        await confirmAction({
+                                                            title: 'Cancel invitation?',
+                                                            description: `${invite.email} will no longer be able to join using this invitation.`,
+                                                            cancelLabel:
+                                                                'Keep invitation',
+                                                            confirmLabel:
+                                                                'Cancel invitation',
+                                                            destructive: true,
+                                                        })
+                                                    )
+                                                        router.delete(
+                                                            `/team-members/invitations/${invite.id}`,
+                                                            {
+                                                                preserveScroll: true,
+                                                            },
+                                                        );
+                                                }}
+                                            >
+                                                Cancel invitation
+                                            </button>
+                                        )}
+                                    </li>
                                 ))}
-                            </div>
+                            </ul>
                         </PageCard>
-                    </section>
-
-                    <aside className="space-y-4">
-                        <PageCard className="space-y-5 p-6">
-                            <div className="flex items-center gap-3 text-[24px] font-semibold text-white">
-                                <UserRound className="size-5 text-[#7c8cff]" />
-                                Current workspace
-                            </div>
-                            <div className="grid gap-4">
-                                <div className="rounded-[18px] bg-[#171d28] px-5 py-5">
-                                    <div className="text-sm text-[#9ca7b9]">Workspace name</div>
-                                    <div className="mt-1 text-[22px] font-semibold text-white">{teamWorkspace.name}</div>
-                                </div>
-                                <div className="rounded-[18px] bg-[#171d28] px-5 py-5">
-                                    <div className="text-sm text-[#9ca7b9]">Workspace type</div>
-                                    <div className="mt-1 text-[22px] font-semibold text-white">
-                                        {teamWorkspace.isPersonal ? 'Personal workspace' : 'Shared workspace'}
+                    ))}
+                {current === 'workspace' && (
+                    <div className="grid gap-4 lg:grid-cols-2">
+                        <PageCard className="space-y-4 p-5">
+                            <h2 className="text-base font-semibold">
+                                {teamWorkspace.name}
+                            </h2>
+                            <dl className="divide-y divide-border text-sm">
+                                {[
+                                    [
+                                        'Workspace type',
+                                        teamWorkspace.isPersonal
+                                            ? 'Personal'
+                                            : 'Shared',
+                                    ],
+                                    ['Owner', owner.name],
+                                    ['Email', owner.email],
+                                    [
+                                        'Email verification',
+                                        owner.emailVerified
+                                            ? 'Verified'
+                                            : 'Pending',
+                                    ],
+                                    [
+                                        'Two-factor authentication',
+                                        owner.twoFactorEnabled
+                                            ? 'Enabled'
+                                            : 'Disabled',
+                                    ],
+                                    ['Member since', owner.memberSince],
+                                ].map(([label, value]) => (
+                                    <div
+                                        key={label}
+                                        className="flex flex-wrap justify-between gap-2 py-2"
+                                    >
+                                        <dt className="text-muted-foreground">
+                                            {label}
+                                        </dt>
+                                        <dd className="break-all">{value}</dd>
                                     </div>
-                                </div>
-                                {!teamWorkspace.isPersonal ? (
-                                    <div className="rounded-[18px] bg-[#171d28] px-5 py-5">
-                                        <div className="text-sm text-[#9ca7b9]">Workspace email</div>
-                                        <div className="mt-1 text-[22px] font-semibold text-white">{teamWorkspace.email}</div>
+                                ))}
+                            </dl>
+                        </PageCard>
+                        <PageCard className="space-y-4 p-5">
+                            <h2 className="text-base font-semibold">
+                                Workspace overview
+                            </h2>
+                            <dl className="grid grid-cols-2 gap-4">
+                                {[
+                                    ['Members', summary.members],
+                                    ['Monitors', summary.monitors],
+                                    ['Email contacts', summary.contacts],
+                                    ['Status pages', summary.statusPages],
+                                ].map(([label, value]) => (
+                                    <div key={label}>
+                                        <dt className="text-xs text-muted-foreground">
+                                            {label}
+                                        </dt>
+                                        <dd className="mt-1 text-xl font-semibold tabular-nums">
+                                            {value}
+                                        </dd>
                                     </div>
-                                ) : null}
-                            </div>
+                                ))}
+                            </dl>
+                            {links.length > 0 && (
+                                <nav
+                                    aria-label="Account shortcuts"
+                                    className="flex flex-wrap gap-3 border-t border-border pt-4"
+                                >
+                                    {links.map((link) => (
+                                        <Link
+                                            key={link.href}
+                                            href={link.href}
+                                            className="inline-flex min-h-9 items-center gap-1 text-sm font-medium hover:underline"
+                                        >
+                                            {link.label}
+                                            <ArrowUpRight
+                                                aria-hidden
+                                                className="size-3.5"
+                                            />
+                                        </Link>
+                                    ))}
+                                </nav>
+                            )}
                         </PageCard>
-
-                        <PageCard className="space-y-5 p-6">
-                            <div className="flex items-center gap-3 text-[24px] font-semibold text-white">
-                                <UserRound className="size-5 text-[#7c8cff]" />
-                                Workspace owner
-                            </div>
-                            <div className="grid gap-4">
-                                <div className="rounded-[18px] bg-[#171d28] px-5 py-5">
-                                    <div className="text-sm text-[#9ca7b9]">Name</div>
-                                    <div className="mt-1 text-[22px] font-semibold text-white">{owner.name}</div>
-                                </div>
-                                <div className="rounded-[18px] bg-[#171d28] px-5 py-5">
-                                    <div className="text-sm text-[#9ca7b9]">Email</div>
-                                    <div className="mt-1 text-[22px] font-semibold text-white">{owner.email}</div>
-                                </div>
-                                <div className="rounded-[18px] bg-[#171d28] px-5 py-5">
-                                    <div className="text-sm text-[#9ca7b9]">Email verification</div>
-                                    <div className="mt-1 text-[22px] font-semibold text-white">
-                                        {owner.emailVerified ? 'Verified' : 'Pending'}
-                                    </div>
-                                </div>
-                                <div className="rounded-[18px] bg-[#171d28] px-5 py-5">
-                                    <div className="text-sm text-[#9ca7b9]">Two-factor authentication</div>
-                                    <div className="mt-1 text-[22px] font-semibold text-white">
-                                        {owner.twoFactorEnabled ? 'Enabled' : 'Disabled'}
-                                    </div>
-                                </div>
-                            </div>
-                            <div className="text-[14px] text-[#7f8eab]">Member since {owner.memberSince}</div>
-                        </PageCard>
-
-                        <PageCard className="p-6">
-                            <div className="flex items-center gap-3 text-[20px] font-semibold text-white">
-                                <BadgeCheck className="size-5 text-[#7c8cff]" />
-                                Workspace summary
-                            </div>
-                            <div className="mt-5 grid gap-4">
-                                <div className="rounded-[18px] bg-[#171d28] px-5 py-5">
-                                    <div className="text-sm text-[#9ca7b9]">Members</div>
-                                    <div className="mt-1 text-[30px] font-semibold text-white">{summary.members}</div>
-                                </div>
-                                <div className="rounded-[18px] bg-[#171d28] px-5 py-5">
-                                    <div className="text-sm text-[#9ca7b9]">Monitors</div>
-                                    <div className="mt-1 text-[30px] font-semibold text-white">{summary.monitors}</div>
-                                </div>
-                                <div className="rounded-[18px] bg-[#171d28] px-5 py-5">
-                                    <div className="text-sm text-[#9ca7b9]">Email contacts</div>
-                                    <div className="mt-1 text-[30px] font-semibold text-white">{summary.contacts}</div>
-                                </div>
-                                <div className="rounded-[18px] bg-[#171d28] px-5 py-5">
-                                    <div className="text-sm text-[#9ca7b9]">Status pages</div>
-                                    <div className="mt-1 text-[30px] font-semibold text-white">{summary.statusPages}</div>
-                                </div>
-                            </div>
-                        </PageCard>
-
-                        <PageCard className="space-y-4 p-6">
-                            <div className="flex items-center gap-3 text-[20px] font-semibold text-white">
-                                <Shield className="size-5 text-[#7c8cff]" />
-                                Security posture
-                            </div>
-                            <div className="text-[15px] text-[#9ca7b9]">
-                                Shared workspaces still use personal account security. Encourage every member to verify email, enable two-factor auth, and keep sessions clean.
-                            </div>
-                            <div className="flex items-center gap-3 rounded-[16px] bg-[#171d28] px-4 py-4 text-[15px] text-[#dce6fb]">
-                                <KeyRound className="size-4 text-[#7c8cff]" />
-                                Use the settings area to rotate credentials and review active sessions.
-                            </div>
-                        </PageCard>
-                    </aside>
-                </div>
+                    </div>
+                )}
             </div>
         </MonitoringLayout>
     );

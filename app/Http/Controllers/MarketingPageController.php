@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\MembershipPlan;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
@@ -25,7 +26,10 @@ class MarketingPageController extends Controller
 
     public function home(): Response
     {
-        return Inertia::render('marketing/home', $this->sharedProps());
+        return Inertia::render('marketing/home', [
+            ...$this->sharedProps(),
+            'plans' => $this->plansForComparison(),
+        ]);
     }
 
     public function features(): Response
@@ -45,7 +49,10 @@ class MarketingPageController extends Controller
 
     public function pricing(): Response
     {
-        return Inertia::render('marketing/pricing', $this->sharedProps());
+        return Inertia::render('marketing/pricing', [
+            ...$this->sharedProps(),
+            'plans' => $this->plansForComparison(),
+        ]);
     }
 
     public function plans(): RedirectResponse
@@ -93,6 +100,19 @@ class MarketingPageController extends Controller
         return response()
             ->view('sitemap', ['urls' => $urls])
             ->header('Content-Type', 'application/xml');
+    }
+
+    private function plansForComparison(): array
+    {
+        return array_map(fn (MembershipPlan $plan) => [
+            'key' => $plan->value,
+            'label' => $plan->label(),
+            'monthlyPricePence' => $plan->monthlyPricePence(),
+            'monitorLimit' => $plan->monitorLimit(),
+            'intervalSeconds' => $plan->minimumIntervalSeconds(),
+            'advancedFeatures' => $plan->allowsAdvancedWorkspaceFeatures(),
+            'downtimeWebhooks' => $plan->supportsDowntimeWebhooks(),
+        ], MembershipPlan::cases());
     }
 
     /**

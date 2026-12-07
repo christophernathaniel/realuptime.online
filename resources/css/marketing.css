@@ -1,0 +1,120 @@
+.marketing-site {
+    --marketing-ink: #101b2c;
+    --marketing-muted: #4c5c70;
+    --marketing-line: #dce4e9;
+    --marketing-teal: #106678;
+    --marketing-cyan: #83e6ff;
+    background: white;
+    color: var(--marketing-ink);
+    color-scheme: light;
+}
+
+.marketing-container {
+    width: min(100%, 80rem);
+    margin-inline: auto;
+    padding-inline: clamp(1.25rem, 4vw, 3rem);
+}
+
+.marketing-section {
+    padding-block: clamp(3.25rem, 6.25vw, 6rem);
+}
+
+.marketing-intro {
+    padding-block: clamp(3rem, 6.5vw, 6rem);
+    background: #eff9fa;
+    border-bottom: 1px solid var(--marketing-line);
+}
+
+.marketing-heading {
+    font-size: clamp(1.8rem, 3.5vw, 2.8rem);
+    line-height: 1.12;
+    font-weight: 600;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+}
+
+.marketing-subtitle {
+    font-size: clamp(1rem, 1.6vw, 1.125rem);
+    line-height: 1.7;
+    color: var(--marketing-muted);
+}
+
+.marketing-kicker {
+    margin-bottom: 0.9rem;
+    color: var(--marketing-teal);
+    font-size: 0.85rem;
+    font-weight: 650;
+}
+
+.marketing-button {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    padding: 0.65rem 1.1rem;
+    border: 1px solid transparent;
+    border-radius: 0.45rem;
+    font-size: 0.875rem;
+    line-height: 1.35;
+    font-weight: 650;
+    transition:
+        background-color 0.15s,
+        border-color 0.15s,
+        color 0.15s;
+}
+
+.marketing-button-primary {
+    background: var(--marketing-ink);
+    color: white;
+}
+
+.marketing-button-primary:hover {
+    background: #243d52;
+}
+
+.marketing-button-cyan {
+    background: var(--marketing-cyan);
+    color: #0b1222;
+}
+
+.marketing-button-cyan:hover {
+    background: #b8f2ff;
+}
+
+.marketing-button-ghost {
+    border-color: rgb(255 255 255 / 0.4);
+    color: white;
+}
+
+.marketing-button-ghost:hover {
+    background: rgb(255 255 255 / 0.1);
+}
+
+.marketing-button-outline {
+    border-color: #c6d2db;
+    background: white;
+    color: var(--marketing-ink);
+}
+
+.marketing-button-outline:hover {
+    background: #f0f7f8;
+    border-color: #8ca5af;
+}
+
+.marketing-site :focus-visible {
+    outline: 3px solid #147ea4;
+    outline-offset: 3px;
+}
+
+.marketing-grid-hero {
+    background-color: #0b1828;
+    background-image:
+        linear-gradient(rgb(131 230 255 / 0.055) 1px, transparent 1px),
+        linear-gradient(90deg, rgb(131 230 255 / 0.055) 1px, transparent 1px),
+        radial-gradient(ellipse at 88% 25%, #173b50, transparent 66%);
+    background-size:
+        3rem 3rem,
+        3rem 3rem,
+        auto;
+}

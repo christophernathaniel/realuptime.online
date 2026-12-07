@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import AuthLayout from '@/layouts/auth-layout';
 import {
-    surfaceInfoClass,
     surfacePrimaryButtonClass,
     surfaceSuccessClass,
 } from '@/lib/realuptime-theme';
@@ -14,18 +13,15 @@ export default function VerifyEmail({ status }: { status?: string }) {
     return (
         <AuthLayout
             title="Verify your email"
-            description="Confirm your inbox before you manage monitors and notifications."
+            description="Open the verification link we sent to your email address."
         >
             <Head title="Email verification" />
 
             <div className="space-y-5">
-                <div className={surfaceInfoClass}>
-                    Please verify your email address by clicking the link we just sent. This protects monitor ownership, email alerts, and account recovery.
-                </div>
-
                 {status === 'verification-link-sent' ? (
-                    <div className={surfaceSuccessClass}>
-                        A new verification link has been sent to your email address.
+                    <div role="status" className={surfaceSuccessClass}>
+                        A new verification link has been sent to your email
+                        address.
                     </div>
                 ) : null}
 

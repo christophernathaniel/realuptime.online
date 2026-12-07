@@ -1,4 +1,5 @@
 import { Link } from '@inertiajs/react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 type PaginationStripProps = {
@@ -10,7 +11,42 @@ type PaginationStripProps = {
     previousPageUrl: string | null;
     nextPageUrl: string | null;
     className?: string;
+    label?: string;
 };
+
+function PageLink({
+    href,
+    previous,
+}: {
+    href: string | null;
+    previous?: boolean;
+}) {
+    const Icon = previous ? ChevronLeft : ChevronRight;
+    const label = previous ? 'Previous page' : 'Next page';
+    const style =
+        'inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-border';
+    return href ? (
+        <Link
+            href={href}
+            preserveScroll
+            aria-label={label}
+            title={label}
+            rel={previous ? 'prev' : 'next'}
+            className={cn(style, 'bg-card text-foreground hover:bg-secondary')}
+        >
+            <Icon aria-hidden="true" className="size-4" />
+        </Link>
+    ) : (
+        <button
+            type="button"
+            disabled
+            aria-label={label}
+            className={cn(style, 'text-muted-foreground opacity-45')}
+        >
+            <Icon aria-hidden="true" className="size-4" />
+        </button>
+    );
+}
 
 export function PaginationStrip({
     currentPage,
@@ -21,47 +57,28 @@ export function PaginationStrip({
     previousPageUrl,
     nextPageUrl,
     className,
+    label = 'Pagination',
 }: PaginationStripProps) {
-    if (lastPage <= 1) {
-        return null;
-    }
+    if (lastPage <= 1) return null;
 
     return (
-        <div className={cn('flex flex-col gap-3 border-t border-white/8 pt-5 sm:flex-row sm:items-center sm:justify-between', className)}>
-            <div className="text-sm text-[#8fa0bf]">
-                Showing {from ?? 0}-{to ?? 0} of {total}
-            </div>
+        <nav
+            aria-label={label}
+            className={cn(
+                'flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-3 text-xs text-muted-foreground tabular-nums',
+                className,
+            )}
+        >
+            <span>
+                {from ?? 0}–{to ?? 0} of {total}
+            </span>
             <div className="flex items-center gap-2">
-                {previousPageUrl ? (
-                    <Link
-                        href={previousPageUrl}
-                        preserveScroll
-                        className="inline-flex h-10 items-center rounded-[14px] border border-[#2b3544] bg-[#171d28] px-4 text-sm text-white"
-                    >
-                        Previous
-                    </Link>
-                ) : (
-                    <span className="inline-flex h-10 items-center rounded-[14px] border border-[#2b3544] bg-[#111723] px-4 text-sm text-[#64748b]">
-                        Previous
-                    </span>
-                )}
-                <div className="px-2 text-sm text-[#8fa0bf]">
+                <PageLink href={previousPageUrl} previous />
+                <span aria-live="polite">
                     Page {currentPage} of {lastPage}
-                </div>
-                {nextPageUrl ? (
-                    <Link
-                        href={nextPageUrl}
-                        preserveScroll
-                        className="inline-flex h-10 items-center rounded-[14px] border border-[#2b3544] bg-[#171d28] px-4 text-sm text-white"
-                    >
-                        Next
-                    </Link>
-                ) : (
-                    <span className="inline-flex h-10 items-center rounded-[14px] border border-[#2b3544] bg-[#111723] px-4 text-sm text-[#64748b]">
-                        Next
-                    </span>
-                )}
+                </span>
+                <PageLink href={nextPageUrl} />
             </div>
-        </div>
+        </nav>
     );
 }

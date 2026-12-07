@@ -29,25 +29,29 @@ export default function Sessions({ sessions }: { sessions: SessionItem[] }) {
 
             <SettingsLayout
                 title="Sessions"
-                description="Review every browser and device currently signed in to your account, then end any session you do not trust."
+                description="Review devices signed in to your account."
             >
-                <PageCard className="p-6 sm:p-7">
+                <PageCard className="p-5 sm:p-7">
                     <div className="space-y-6">
                         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
                             <div>
-                                <h2 className="text-[20px] font-semibold tracking-[-0.04em] text-white">
+                                <h2 className="font-ui text-lg font-semibold text-foreground">
                                     Active sessions
                                 </h2>
-                                <p className="mt-2 text-[14px] leading-6 text-[#9ca7b9]">
-                                    Keep only the devices you recognize. Ending
-                                    a session removes access until the user
-                                    signs in again.
+                                <p className="mt-2 text-[14px] leading-6 text-muted-foreground">
+                                    Ending a session requires that device to
+                                    sign in again.
                                 </p>
                             </div>
 
                             <Button
                                 type="button"
                                 variant="outline"
+                                disabled={
+                                    !sessions.some(
+                                        (session) => !session.isCurrent,
+                                    )
+                                }
                                 className={surfaceSecondaryButtonClass}
                                 onClick={() =>
                                     router.delete('/settings/sessions', {
@@ -60,21 +64,26 @@ export default function Sessions({ sessions }: { sessions: SessionItem[] }) {
                             </Button>
                         </div>
 
-                        <div className="space-y-3">
+                        <div className="divide-y divide-border border-t border-border">
+                            {sessions.length === 0 && (
+                                <p className={surfaceMutedTextClass}>
+                                    No active sessions.
+                                </p>
+                            )}
                             {sessions.map((session) => (
                                 <div
                                     key={session.id}
-                                    className="rounded-[22px] border border-white/8 bg-[#101b2f]/85 p-4"
+                                    className="py-4 last:pb-0"
                                 >
-                                    <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                                    <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
                                         <div className="space-y-2">
-                                            <div className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-white">
-                                                <Laptop2 className="size-4 text-[#9ca7b9]" />
+                                            <div className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-foreground">
+                                                <Laptop2 className="size-4 text-muted-foreground" />
                                                 {session.deviceLabel}
                                                 {session.isCurrent ? (
-                                                    <span className="inline-flex items-center gap-1 rounded-full border border-[#7c8cff]/25 bg-[#171c33] px-2.5 py-1 text-[11px] font-semibold tracking-[0.16em] text-[#dbe1ff] uppercase">
+                                                    <span className="inline-flex items-center gap-1 rounded-full border border-primary bg-primary/20 px-2.5 py-1 text-[11px] font-semibold tracking-[0.16em] text-brand-ink uppercase">
                                                         <ShieldCheck className="size-3" />
-                                                        Current session
+                                                        This device
                                                     </span>
                                                 ) : null}
                                             </div>
@@ -98,9 +107,13 @@ export default function Sessions({ sessions }: { sessions: SessionItem[] }) {
                                                     'Unknown'}
                                             </div>
                                             {session.lastPath ? (
-                                                <div className="text-[12px] text-[#7081a2]">
-                                                    Last path: /
-                                                    {session.lastPath}
+                                                <div className="text-xs break-all text-muted-foreground">
+                                                    Last page:{' '}
+                                                    {session.lastPath.startsWith(
+                                                        '/',
+                                                    )
+                                                        ? session.lastPath
+                                                        : `/${session.lastPath}`}
                                                 </div>
                                             ) : null}
                                         </div>

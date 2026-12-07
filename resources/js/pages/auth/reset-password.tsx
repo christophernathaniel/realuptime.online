@@ -20,7 +20,7 @@ export default function ResetPassword({ token, email }: Props) {
     return (
         <AuthLayout
             title="Choose a new password"
-            description="Set a fresh password for your RealUptime account and return to the monitoring workspace."
+            description="Enter and confirm your new RealUptime password."
         >
             <Head title="Reset password" />
 
@@ -34,36 +34,59 @@ export default function ResetPassword({ token, email }: Props) {
                 {({ processing, errors }) => (
                     <div className="grid gap-5">
                         <div className="grid gap-2.5">
-                            <Label htmlFor="email" className={surfaceLabelClass}>
+                            <Label
+                                htmlFor="email"
+                                className={surfaceLabelClass}
+                            >
                                 Email address
                             </Label>
                             <Input
                                 id="email"
-                                type="text"
+                                type="email"
                                 name="email"
+                                aria-invalid={!!errors.email}
+                                aria-describedby={
+                                    errors.email ? 'email-error' : undefined
+                                }
                                 inputMode="email"
                                 autoComplete="email"
                                 value={email}
                                 readOnly
                                 className={`${surfaceInputClass} opacity-80`}
                             />
-                            <InputError message={errors.email} />
+                            <InputError
+                                id="email-error"
+                                message={errors.email}
+                            />
                         </div>
 
                         <div className="grid gap-2.5">
-                            <Label htmlFor="password" className={surfaceLabelClass}>
+                            <Label
+                                htmlFor="password"
+                                className={surfaceLabelClass}
+                            >
                                 New password
                             </Label>
                             <Input
                                 id="password"
                                 type="password"
                                 name="password"
+                                aria-invalid={!!errors.password}
+                                aria-describedby={
+                                    errors.password
+                                        ? 'password-error'
+                                        : undefined
+                                }
+                                required
                                 autoComplete="new-password"
                                 autoFocus
                                 placeholder="Password"
                                 className={surfaceInputClass}
                             />
-                            <InputError message={errors.password} />
+                            <InputError
+                                id="password-error"
+                                message={errors.password}
+                            />
                         </div>
 
                         <div className="grid gap-2.5">
@@ -77,11 +100,21 @@ export default function ResetPassword({ token, email }: Props) {
                                 id="password_confirmation"
                                 type="password"
                                 name="password_confirmation"
+                                aria-invalid={!!errors.password_confirmation}
+                                aria-describedby={
+                                    errors.password_confirmation
+                                        ? 'password_confirmation-error'
+                                        : undefined
+                                }
+                                required
                                 autoComplete="new-password"
                                 placeholder="Confirm password"
                                 className={surfaceInputClass}
                             />
-                            <InputError message={errors.password_confirmation} />
+                            <InputError
+                                id="password_confirmation-error"
+                                message={errors.password_confirmation}
+                            />
                         </div>
 
                         <Button

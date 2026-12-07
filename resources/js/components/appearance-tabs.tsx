@@ -18,13 +18,7 @@ export default function AppearanceToggleTab({
     ];
 
     return (
-        <div
-            className={cn(
-                'grid gap-3 sm:grid-cols-3',
-                className,
-            )}
-            {...props}
-        >
+        <div className={cn('grid gap-3 sm:grid-cols-3', className)} {...props}>
             {tabs.map(({ value, icon: Icon, label }) => {
                 const active = appearance === value;
 
@@ -32,20 +26,21 @@ export default function AppearanceToggleTab({
                     <button
                         key={value}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => updateAppearance(value)}
                         className={cn(
-                            'flex items-center gap-3 rounded-[20px] border px-4 py-4 text-left transition',
+                            'flex items-center gap-3 rounded-2xl border px-4 py-4 text-left transition',
                             active
-                                ? 'border-[#7c8cff]/25 bg-[#171c33] text-white'
-                                : 'border-white/8 bg-[#101b2f] text-[#c9d5ec] hover:bg-[#16253f] hover:text-white',
+                                ? 'border-brand-ink bg-primary/20 text-foreground'
+                                : 'border-border bg-card text-foreground hover:bg-accent hover:text-foreground',
                         )}
                     >
                         <span
                             className={cn(
-                                'inline-flex size-10 items-center justify-center rounded-[14px] border',
+                                'inline-flex size-10 items-center justify-center rounded-xl border',
                                 active
-                                    ? 'border-[#7c8cff]/30 bg-[#0a1324] text-[#7c8cff]'
-                                    : 'border-white/8 bg-[#081428] text-[#7687a8]',
+                                    ? 'border-primary bg-muted text-brand-ink'
+                                    : 'border-border bg-muted text-muted-foreground',
                             )}
                         >
                             <Icon className="size-4" />
@@ -54,7 +49,7 @@ export default function AppearanceToggleTab({
                             <span className="block text-[14px] font-semibold">
                                 {label}
                             </span>
-                            <span className="mt-1 block text-[12px] text-[#7383a3]">
+                            <span className="mt-1 block text-[12px] text-muted-foreground">
                                 {value === 'system'
                                     ? 'Follow device preference'
                                     : `Use ${label.toLowerCase()} mode`}

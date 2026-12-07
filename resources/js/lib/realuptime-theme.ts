@@ -1,28 +1,27 @@
 export const surfaceInputClass =
-    'h-12 rounded-[18px] border border-[#2c3645] bg-[#0d131d] px-4 text-[15px] text-white placeholder:text-[#70809a] focus-visible:border-[#57c7c2] focus-visible:ring-[3px] focus-visible:ring-[#57c7c2]/20';
+    'h-11 rounded-xl border border-input bg-card px-3.5 text-base text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30';
 
-export const surfaceLabelClass =
-    'text-[11px] font-semibold uppercase tracking-[0.22em] text-[#92a0b5]';
+export const surfaceLabelClass = 'text-sm font-semibold text-foreground';
 
 export const surfacePrimaryButtonClass =
-    'h-12 rounded-[18px] border-0 bg-[#7c8cff] text-white hover:bg-[#95a3ff]';
+    'h-11 rounded-xl border-0 bg-primary px-5 font-semibold text-primary-foreground hover:bg-primary/80';
 
 export const surfaceSecondaryButtonClass =
-    'h-11 rounded-[16px] border border-[#2c3645] bg-[#171d28] text-[#dce6fb] hover:bg-[#1c2431] hover:text-white';
+    'h-11 rounded-xl border border-border bg-card px-4 text-foreground hover:bg-muted hover:text-foreground';
 
 export const surfaceDangerButtonClass =
-    'h-11 rounded-[16px] border border-[#ff7a72]/20 bg-[#2a1818] text-[#ffe6e8] hover:bg-[#34201f] hover:text-white';
+    'h-11 rounded-xl border border-negative/30 bg-negative/10 px-4 text-negative hover:bg-negative/20';
 
 export const surfaceLinkClass =
-    'text-[#57c7c2] underline decoration-[#57c7c2]/35 underline-offset-4 hover:text-[#7edfd9]';
+    'font-medium text-brand-ink underline decoration-brand-ink/40 underline-offset-4 hover:decoration-current';
 
-export const surfaceMutedTextClass = 'text-[14px] text-[#92a0b5]';
+export const surfaceMutedTextClass = 'text-sm leading-6 text-muted-foreground';
 
 export const surfaceSuccessClass =
-    'rounded-[18px] border border-[#57c7c2]/20 bg-[#15222a] px-4 py-3 text-sm text-[#def8f4]';
+    'rounded-xl border border-positive/25 bg-positive/10 px-4 py-3 text-sm text-positive';
 
 export const surfaceInfoClass =
-    'rounded-[18px] border border-[#2c3645] bg-[#171d28] px-4 py-3 text-sm text-[#dce6fb]';
+    'rounded-xl border border-border bg-muted px-4 py-3 text-sm text-foreground';
 
 export const surfaceCheckboxClass =
-    'size-4 rounded-[5px] border-[#344053] bg-[#0d131d] data-[state=checked]:border-[#57c7c2] data-[state=checked]:bg-[#57c7c2] data-[state=checked]:text-[#0d131d] focus-visible:border-[#57c7c2] focus-visible:ring-[#57c7c2]/25';
+    'size-4 rounded border-input bg-card data-[state=checked]:border-brand-ink data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground focus-visible:ring-ring/30';

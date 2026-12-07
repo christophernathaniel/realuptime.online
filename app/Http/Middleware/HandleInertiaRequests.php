@@ -37,9 +37,6 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user();
-        $workspace = $user
-            ? app(WorkspaceResolver::class)->share($request)
-            : null;
 
         return [
             ...parent::share($request),
@@ -60,7 +57,7 @@ class HandleInertiaRequests extends Middleware
                     'is_main_admin' => $user->isMainAdmin(),
                 ] : null,
             ],
-            'workspace' => $workspace,
+            'workspace' => fn () => app(WorkspaceResolver::class)->share($request),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

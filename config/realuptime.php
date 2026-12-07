@@ -147,6 +147,7 @@ return [
 
     'retention' => [
         'notification_logs_days' => (int) env('REALUPTIME_NOTIFICATION_LOG_RETENTION_DAYS', 30),
+        'degraded_incidents_per_account' => max(1, (int) env('REALUPTIME_DEGRADED_INCIDENT_LIMIT', 100)),
         'raw_check_results_days' => $rawCheckResultRetentionDays,
         'fine_rollup_days' => $fineRollupRetentionDays,
         'check_history_days' => $checkHistoryRetentionDays,

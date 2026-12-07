@@ -1,4 +1,4 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { Check, CreditCard, Gauge, ShieldCheck, XCircle } from 'lucide-react';
 import { PageCard } from '@/components/monitoring/page-card';
 import MonitoringLayout from '@/layouts/monitoring-layout';
@@ -49,55 +49,48 @@ type MembershipPageProps = {
 };
 
 export default function MembershipPage({ membership }: MembershipPageProps) {
-    const flash = usePage<{
-        flash?: { success?: string | null; error?: string | null };
-    }>().props.flash;
-
     return (
         <MonitoringLayout>
             <Head title="Membership" />
 
             <SettingsLayout
                 title="Membership"
-                description="Plan limits, subscription status, and Stripe billing for this workspace."
+                description="Review your personal workspace plan, limits and billing."
             >
-                {flash?.error ||
-                flash?.success ||
-                membership.checkoutSuccess ||
-                membership.checkoutCancelled ? (
-                    <div
+                {membership.checkoutSuccess || membership.checkoutCancelled ? (
+                    <p
+                        role="status"
                         className={cn(
-                            'rounded-md border px-4 py-3 text-sm',
-                            flash?.error
-                                ? 'border-[#ff6269]/25 bg-[#2a1621] text-[#ffd4d7]'
-                                : 'border-[#57c7c2]/20 bg-[#0f2527] text-[#b8ece8]',
+                            'rounded-xl border px-4 py-3 text-sm',
+                            membership.checkoutSuccess
+                                ? 'border-positive/25 bg-positive/10 text-positive'
+                                : 'border-border bg-muted text-foreground',
                         )}
                     >
-                        {flash?.error ??
-                            flash?.success ??
-                            (membership.checkoutSuccess
-                                ? 'Checkout completed. Stripe will confirm the subscription through the signed webhook.'
-                                : 'Checkout was cancelled before completion.')}
-                    </div>
+                        {membership.checkoutSuccess
+                            ? 'Checkout completed. Your plan will update when Stripe confirms the subscription.'
+                            : 'Checkout cancelled.'}
+                    </p>
                 ) : null}
-
-                <PageCard className="p-0">
-                    <div className="flex flex-col gap-5 border-b border-white/8 p-5 sm:p-6 lg:flex-row lg:items-start lg:justify-between">
+                <PageCard className="overflow-hidden p-0">
+                    <div className="flex flex-col gap-5 border-b border-border p-5 sm:p-6 lg:flex-row lg:items-start lg:justify-between">
                         <div>
-                            <div className="text-sm text-[#9ca7b9]">
+                            <div className="text-sm text-muted-foreground">
                                 Current plan
                             </div>
-                            <div className="mt-1 text-2xl font-semibold text-white">
+                            <h2 className="mt-1 font-display text-3xl tracking-wide text-foreground uppercase">
                                 {membership.currentPlan.label}
-                            </div>
-                            <div className="mt-1 text-sm text-[#9ca7b9]">
-                                {membership.currentPlan.priceLabel} ·{' '}
+                            </h2>
+                            <div className="mt-1 text-sm text-muted-foreground">
+                                {membership.currentPlan.source === 'stripe' && (
+                                    <>{membership.currentPlan.priceLabel} · </>
+                                )}
                                 {membership.currentPlan.sourceLabel}
                             </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                             {membership.currentPlan.isAdmin ? (
-                                <span className="inline-flex items-center gap-2 rounded-md border border-[#7c8cff]/20 px-3 py-2 text-xs text-[#dbe1ff]">
+                                <span className="inline-flex items-center gap-2 rounded-md border border-primary px-3 py-2 text-xs text-brand-ink">
                                     <ShieldCheck className="size-4" />
                                     Main admin
                                 </span>
@@ -110,7 +103,7 @@ export default function MembershipPage({ membership }: MembershipPageProps) {
                                             '/settings/membership/portal',
                                         )
                                     }
-                                    className="inline-flex h-10 items-center gap-2 rounded-md bg-[#7c8cff] px-4 text-sm font-medium text-white"
+                                    className="workspace-primary-action"
                                 >
                                     <CreditCard className="size-4" />
                                     Manage billing
@@ -119,101 +112,115 @@ export default function MembershipPage({ membership }: MembershipPageProps) {
                         </div>
                     </div>
 
-                    <div className="grid divide-y divide-white/8 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                    <div className="grid divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                         <div className="p-5">
-                            <div className="text-xs text-[#7f8eab] uppercase">
+                            <div className="text-xs text-muted-foreground uppercase">
                                 Monitor limit
                             </div>
-                            <div className="mt-2 text-xl font-semibold text-white">
+                            <div className="mt-2 text-xl font-semibold text-foreground">
                                 {membership.currentPlan.monitorLimitLabel}
                             </div>
                         </div>
                         <div className="p-5">
-                            <div className="text-xs text-[#7f8eab] uppercase">
+                            <div className="text-xs text-muted-foreground uppercase">
                                 Fastest check
                             </div>
-                            <div className="mt-2 text-xl font-semibold text-white">
+                            <div className="mt-2 text-xl font-semibold text-foreground">
                                 {membership.currentPlan.minimumIntervalLabel}
                             </div>
                         </div>
                         <div className="p-5">
-                            <div className="text-xs text-[#7f8eab] uppercase">
+                            <div className="text-xs text-muted-foreground uppercase">
                                 Subscription
                             </div>
-                            <div className="mt-2 text-xl font-semibold text-white">
+                            <div className="mt-2 text-xl font-semibold text-foreground">
                                 {membership.subscriptionOnGracePeriod
                                     ? 'Cancelling'
                                     : (membership.subscriptionStatus ??
                                       'No Stripe plan')}
                             </div>
                             {membership.subscriptionEndsAt ? (
-                                <div className="mt-1 text-xs text-[#9ca7b9]">
-                                    Access ends {membership.subscriptionEndsAt}
+                                <div className="mt-1 text-xs text-muted-foreground">
+                                    Subscription ends{' '}
+                                    {membership.subscriptionEndsAt}
                                 </div>
                             ) : null}
                         </div>
                     </div>
                 </PageCard>
 
+                {membership.supportExtension?.expiresAt && (
+                    <p className="text-sm text-muted-foreground">
+                        {membership.supportExtension.planLabel} courtesy access
+                        ends {membership.supportExtension.expiresAt}.
+                    </p>
+                )}
+
                 {!membership.stripeReady && membership.currentPlan.isAdmin ? (
-                    <div className="flex items-start gap-3 rounded-md border border-[#ff6269]/20 bg-[#2a1621] px-4 py-3 text-sm text-[#ffd4d7]">
+                    <div className="flex items-start gap-3 rounded-md border border-negative/25 bg-negative/10 px-4 py-3 text-sm text-negative">
                         <XCircle className="mt-0.5 size-4 shrink-0" />
                         Stripe setup is incomplete:{' '}
                         {membership.stripeMissing.join(', ')}.
                     </div>
                 ) : null}
 
-                <PageCard className="overflow-hidden p-0">
-                    <div className="border-b border-white/8 px-5 py-4 sm:px-6">
-                        <div className="text-lg font-semibold text-white">
+                <PageCard className="@container overflow-hidden p-0">
+                    <div className="border-b border-border px-5 py-4 sm:px-6">
+                        <h2 className="font-ui text-lg font-semibold text-foreground">
                             Plan comparison
-                        </div>
+                        </h2>
                     </div>
-                    <div className="hidden grid-cols-[1.1fr_0.8fr_0.8fr_1.4fr_180px] gap-4 border-b border-white/8 px-6 py-3 text-xs text-[#7f8eab] uppercase lg:grid">
+                    <div className="hidden grid-cols-[1fr_.65fr_.7fr_1.25fr_9rem] gap-4 border-b border-border px-6 py-3 text-xs text-muted-foreground uppercase @3xl:grid">
                         <span>Plan</span>
                         <span>Monitors</span>
                         <span>Interval</span>
                         <span>Workspace</span>
                         <span />
                     </div>
-                    <div className="divide-y divide-white/8">
+                    <div className="divide-y divide-border">
                         {membership.plans.map((plan) => (
                             <div
                                 key={plan.value}
                                 className={cn(
-                                    'grid gap-4 px-5 py-5 sm:px-6 lg:grid-cols-[1.1fr_0.8fr_0.8fr_1.4fr_180px] lg:items-center',
-                                    plan.isCurrent && 'bg-[#151b2a]',
+                                    'grid gap-4 px-5 py-5 sm:px-6 @3xl:grid-cols-[1fr_.65fr_.7fr_1.25fr_9rem] @3xl:items-center',
+                                    plan.isCurrent && 'bg-muted',
                                 )}
                             >
                                 <div>
-                                    <div className="flex items-center gap-2 font-medium text-white">
+                                    <div className="flex items-center gap-2 font-medium text-foreground">
                                         {plan.label}
                                         {plan.isCurrent ? (
-                                            <span className="rounded-md bg-[#263052] px-2 py-0.5 text-[11px] text-[#dbe1ff]">
+                                            <span className="rounded-md bg-primary/20 px-2 py-0.5 text-[11px] text-brand-ink">
                                                 Current
                                             </span>
                                         ) : null}
                                     </div>
-                                    <div className="mt-1 text-sm text-[#9ca7b9]">
+                                    <div className="mt-1 text-sm text-muted-foreground">
                                         {plan.priceLabel}
                                     </div>
                                 </div>
-                                <div className="flex items-center gap-2 text-sm text-[#dce6fb]">
-                                    <Gauge className="size-4 text-[#7c8cff]" />
-                                    {plan.monitorLimit}
+                                <div className="flex items-center gap-2 text-sm text-foreground">
+                                    <Gauge className="size-4 text-brand-ink" />
+                                    {plan.monitorLimit}{' '}
+                                    <span className="@3xl:hidden">
+                                        monitors
+                                    </span>
                                 </div>
-                                <div className="text-sm text-[#dce6fb]">
+                                <div className="text-sm text-foreground">
+                                    <span className="@3xl:hidden">
+                                        Fastest check ·{' '}
+                                    </span>
                                     {plan.minimumIntervalLabel}
                                 </div>
-                                <div className="flex items-start gap-2 text-sm text-[#9ca7b9]">
-                                    <Check className="mt-0.5 size-4 shrink-0 text-[#57c7c2]" />
+                                <div className="flex items-start gap-2 text-sm text-muted-foreground">
+                                    <Check className="mt-0.5 size-4 shrink-0 text-positive" />
                                     {plan.advancedFeaturesUnlocked
                                         ? 'Status pages, incidents, maintenance, team, integrations, and custom checks'
                                         : 'Core uptime monitoring with the standard check profile'}
                                 </div>
                                 <div>
                                     {plan.value === 'free' || plan.isCurrent ? (
-                                        <span className="text-sm text-[#7f8eab]">
+                                        <span className="text-sm text-muted-foreground">
                                             {plan.isCurrent
                                                 ? 'Active plan'
                                                 : 'Included'}
@@ -227,7 +234,7 @@ export default function MembershipPage({ membership }: MembershipPageProps) {
                                                     `/settings/membership/checkout/${plan.value}`,
                                                 )
                                             }
-                                            className="inline-flex h-10 w-full items-center justify-center rounded-md bg-[#7c8cff] px-3 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+                                            className="workspace-primary-action w-full"
                                         >
                                             {plan.stripeEnabled
                                                 ? `Choose ${plan.label}`
@@ -241,12 +248,12 @@ export default function MembershipPage({ membership }: MembershipPageProps) {
                                                     '/settings/membership/portal',
                                                 )
                                             }
-                                            className="inline-flex h-10 w-full items-center justify-center rounded-md border border-white/10 px-3 text-sm text-[#dce6fb]"
+                                            className="inline-flex h-10 w-full items-center justify-center rounded-md border border-border px-3 text-sm text-foreground"
                                         >
                                             Manage in Stripe
                                         </button>
                                     ) : (
-                                        <span className="text-sm text-[#7f8eab]">
+                                        <span className="text-sm text-muted-foreground">
                                             {membership.adminOverride
                                                 ? 'Managed by admin'
                                                 : 'Not available'}

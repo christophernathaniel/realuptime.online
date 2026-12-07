@@ -1,11 +1,14 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { Trash2 } from 'lucide-react';
-import { PaginationStrip } from '@/components/monitoring/pagination-strip';
+import { Head, Link } from '@inertiajs/react';
+import { Activity, ArrowUpRight, ChevronRight } from 'lucide-react';
 import { PageCard } from '@/components/monitoring/page-card';
+import { PaginationStrip } from '@/components/monitoring/pagination-strip';
+import { WorkspaceEmpty } from '@/components/monitoring/workspace-empty';
+import { WorkspacePageHeader } from '@/components/monitoring/workspace-page-header';
 import MonitoringLayout from '@/layouts/monitoring-layout';
+import { cn } from '@/lib/utils';
 import type { PaginatedData } from '@/types/monitoring';
-
 type IncidentsPageProps = {
+    statusFilter: 'all' | 'open' | 'resolved';
     summary: {
         open: number;
         resolved: number;
@@ -27,101 +30,158 @@ type IncidentsPageProps = {
     }>;
 };
 
-export default function IncidentsPage({ summary, incidents }: IncidentsPageProps) {
+export default function IncidentsPage({
+    summary,
+    statusFilter,
+    incidents,
+}: IncidentsPageProps) {
+    const views = [
+        {
+            key: 'all',
+            label: 'All incidents',
+            count: summary.open + summary.resolved,
+        },
+        { key: 'open', label: 'Open', count: summary.open },
+        { key: 'resolved', label: 'Resolved', count: summary.resolved },
+    ];
     return (
         <MonitoringLayout>
-            <Head title="Event log" />
+            <Head title="Incidents" />
             <div className="space-y-6">
-                <div>
-                    <div className="text-[11px] font-semibold uppercase tracking-[0.26em] text-[#7f8b9b]">
-                        Incident response
-                    </div>
-                    <h1 className="text-[56px] font-semibold tracking-[-0.06em] text-white">
-                        Event log<span className="text-[#7c8cff]">.</span>
-                    </h1>
-                </div>
-
-                <div className="grid gap-4 md:grid-cols-3">
-                    <PageCard className="p-7">
-                        <div className="text-lg text-[#9ca7b9]">Open</div>
-                        <div className="mt-3 text-[52px] font-semibold tracking-[-0.05em] text-white">{summary.open}</div>
-                    </PageCard>
-                    <PageCard className="p-7">
-                        <div className="text-lg text-[#9ca7b9]">Resolved</div>
-                        <div className="mt-3 text-[52px] font-semibold tracking-[-0.05em] text-white">{summary.resolved}</div>
-                    </PageCard>
-                    <PageCard className="p-7">
-                        <div className="text-lg text-[#9ca7b9]">Last 7 days</div>
-                        <div className="mt-3 text-[52px] font-semibold tracking-[-0.05em] text-white">{summary.last7Days}</div>
-                    </PageCard>
-                </div>
-
-                <PageCard className="p-8">
-                    <div className="space-y-4">
-                        {incidents.data.length === 0 ? (
-                            <div className="text-[18px] text-[#9ca7b9]">No incidents have been recorded yet.</div>
-                        ) : (
-                            incidents.data.map((incident) => (
-                                <div key={incident.id} className="rounded-[20px] bg-[#171d28] px-5 py-5 transition hover:bg-[#162139]">
-                                    <div className="flex flex-wrap items-center justify-between gap-3 text-[20px] text-white">
-                                        <span className="flex flex-wrap items-center gap-3">
-                                            <Link href={incident.monitorUrl} className="hover:text-[#7c8cff]">
-                                                {incident.monitor}
-                                            </Link>
-                                            <span className="rounded-full bg-[#121821] px-3 py-1 text-[12px] text-[#9bb4ff]">
-                                                {incident.typeLabel}
-                                            </span>
-                                            <span className="rounded-full bg-[#261826] px-3 py-1 text-[12px] text-[#ffd4d7]">
-                                                {incident.severityLabel}
-                                            </span>
-                                        </span>
-                                        <div className="flex items-center gap-4">
-                                            <div className="text-[#7c8cff]">{incident.status}</div>
-                                            <button
-                                                type="button"
-                                                className="inline-flex items-center gap-1.5 text-[14px] text-[#ff9ca3] transition hover:text-white"
-                                                onClick={() => {
-                                                    if (window.confirm(`Delete incident "${incident.reason}"?`)) {
-                                                        router.delete(`/incidents/${incident.id}`, { preserveScroll: true });
-                                                    }
-                                                }}
-                                            >
-                                                <Trash2 className="size-4" />
-                                                Delete
-                                            </button>
-                                            <Link href={incident.showUrl} className="text-[14px] text-[#9bb4ff] hover:text-white">
-                                                View details
-                                            </Link>
-                                        </div>
-                                    </div>
-                                    <div className="mt-2 text-[18px] text-[#d9e3f8]">{incident.reason}</div>
-                                    {incident.capabilities.length > 0 ? (
-                                        <div className="mt-3 flex flex-wrap gap-2">
-                                            {incident.capabilities.map((capability) => (
-                                                <span key={`${incident.id}-${capability}`} className="rounded-full bg-[#121821] px-3 py-1 text-[12px] text-[#cfd8ec]">
-                                                    {capability}
+                <WorkspacePageHeader
+                    title="Incidents"
+                    description="Investigate monitoring failures, review recovery, and record what happened."
+                />
+                <nav
+                    aria-label="Incident status"
+                    className="flex flex-wrap gap-x-5 border-b border-border sm:gap-x-7"
+                >
+                    {views.map((view) => (
+                        <Link
+                            key={view.key}
+                            preserveScroll
+                            href={
+                                view.key === 'all'
+                                    ? '/incidents'
+                                    : `/incidents?status=${view.key}`
+                            }
+                            aria-current={
+                                statusFilter === view.key ? 'page' : undefined
+                            }
+                            className={cn(
+                                '-mb-px flex min-h-11 items-center gap-1.5 border-b-2 border-transparent text-sm font-medium text-muted-foreground hover:text-foreground',
+                                statusFilter === view.key &&
+                                    'border-foreground text-foreground',
+                            )}
+                        >
+                            {view.label}
+                            <span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] tabular-nums">
+                                {view.count}
+                            </span>
+                        </Link>
+                    ))}
+                </nav>
+                {incidents.data.length ? (
+                    <PageCard className="overflow-hidden">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4">
+                            <h2 className="font-semibold">Incident history</h2>
+                            <span className="text-xs text-muted-foreground">
+                                {summary.last7Days} started in the last 7 days
+                            </span>
+                        </div>
+                        <ol className="divide-y divide-border">
+                            {incidents.data.map((incident) => {
+                                const resolved = incident.status === 'Resolved';
+                                return (
+                                    <li
+                                        key={incident.id}
+                                        className="grid gap-3 px-5 py-4 md:grid-cols-[minmax(0,1fr)_auto]"
+                                    >
+                                        <div className="min-w-0">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span
+                                                    className={cn(
+                                                        'inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-xs font-medium',
+                                                        resolved
+                                                            ? 'text-positive'
+                                                            : 'text-negative',
+                                                    )}
+                                                >
+                                                    <span
+                                                        aria-hidden
+                                                        className="size-1.5 rounded-full bg-current"
+                                                    />
+                                                    {incident.status}
                                                 </span>
-                                            ))}
+                                                <span className="text-xs text-muted-foreground">
+                                                    {incident.typeLabel} ·{' '}
+                                                    {incident.severityLabel}
+                                                </span>
+                                            </div>
+                                            <Link
+                                                href={incident.showUrl}
+                                                className="mt-2 inline-flex items-center gap-1 rounded text-sm font-semibold break-words hover:underline"
+                                            >
+                                                {incident.reason ||
+                                                    incident.typeLabel}
+                                                <ChevronRight
+                                                    aria-hidden
+                                                    className="size-3.5 shrink-0"
+                                                />
+                                            </Link>
+                                            <div>
+                                                <Link
+                                                    href={incident.monitorUrl}
+                                                    className="mt-1 inline-flex items-center gap-1 rounded text-xs text-muted-foreground hover:text-foreground"
+                                                >
+                                                    {incident.monitor}
+                                                    <ArrowUpRight
+                                                        aria-hidden
+                                                        className="size-3"
+                                                    />
+                                                </Link>
+                                            </div>
+                                            {incident.capabilities.length >
+                                                0 && (
+                                                <p className="mt-1 text-xs text-muted-foreground">
+                                                    {incident.capabilities.join(
+                                                        ' · ',
+                                                    )}
+                                                </p>
+                                            )}
                                         </div>
-                                    ) : null}
-                                    <div className="mt-2 text-[16px] text-[#9ca7b9]">
-                                        {incident.startedAt} to {incident.endedAt} • {incident.duration}
-                                    </div>
-                                </div>
-                            ))
-                        )}
-                    </div>
-                    <PaginationStrip
-                        className="mt-6"
-                        currentPage={incidents.currentPage}
-                        lastPage={incidents.lastPage}
-                        from={incidents.from}
-                        to={incidents.to}
-                        total={incidents.total}
-                        previousPageUrl={incidents.previousPageUrl}
-                        nextPageUrl={incidents.nextPageUrl}
+                                        <div className="text-xs leading-5 text-muted-foreground md:text-right">
+                                            <p>Started {incident.startedAt}</p>
+                                            {resolved && (
+                                                <p>
+                                                    Recovered {incident.endedAt}{' '}
+                                                    · {incident.duration}
+                                                </p>
+                                            )}
+                                        </div>
+                                    </li>
+                                );
+                            })}
+                        </ol>
+                        <PaginationStrip {...incidents} className="px-5 pb-4" />
+                    </PageCard>
+                ) : (
+                    <WorkspaceEmpty
+                        icon={Activity}
+                        title={
+                            statusFilter === 'open'
+                                ? 'No open incidents'
+                                : statusFilter === 'resolved'
+                                  ? 'No resolved incidents'
+                                  : 'No incidents recorded'
+                        }
+                        description={
+                            statusFilter === 'resolved'
+                                ? 'Recovered incidents and their timelines appear here.'
+                                : 'When a monitor detects a failure, you can investigate its cause and track recovery here.'
+                        }
                     />
-                </PageCard>
+                )}
             </div>
         </MonitoringLayout>
     );

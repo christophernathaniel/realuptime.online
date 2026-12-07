@@ -1,7 +1,9 @@
 <?php
 
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Jobs\RefreshMonitorMetadataJob;
 use App\Jobs\RunMonitorCheckJob;
+use App\Models\CheckResult;
 use App\Models\Monitor;
 use App\Models\StatusPage;
 use App\Models\User;
@@ -240,3 +242,82 @@ it('keeps monitor core query count flat across attached status pages', function 
     expect($payload['monitor']['statusPages'])->toHaveCount(12);
     expect($userQueries)->toHaveCount(2);
 });
+
+it('groups fallback chart queries across monitors and keeps their failed hours separate', function () {
+    $user = User::factory()->create();
+    $now = now()->startOfSecond();
+    $this->travelTo($now);
+
+    foreach ([1, 5, 10, 15] as $offset) {
+        $monitor = $user->monitors()->create([
+            'name' => "API $offset",
+            'type' => Monitor::TYPE_HTTP,
+            'status' => Monitor::STATUS_UP,
+            'last_checked_at' => $now->copy()->subMinutes(3),
+        ]);
+        foreach (['up' => 20, 'down' => $offset] as $status => $hours) {
+            $monitor->checkResults()->create([
+                'status' => $status,
+                'checked_at' => $now->copy()->subHours($hours)->subMinute(),
+            ]);
+        }
+    }
+
+    DB::enableQueryLog();
+    $data = app(MonitorPresenter::class)->indexPage($user);
+    $historyQueries = collect(DB::getQueryLog())->filter(fn ($entry) => str_contains($entry['query'], 'check_results'));
+    DB::disableQueryLog();
+
+    expect($historyQueries)->toHaveCount(2);
+    foreach ($data['monitors'] as $item) {
+        $offset = (int) substr($item['name'], 4);
+        expect($item['uptimePercentLabel'])->toBe('50%')
+            ->and($item['bars'][23 - $offset])->toBe('down')
+            ->and($item['bars'][3])->toBe('up')
+            ->and($item['bars'][23])->toBe('unknown');
+    }
+});
+
+it('loads public uptime percentages without hydrating individual check results', function () {
+    $user = User::factory()->create();
+    $page = $user->statusPages()->create(['name' => 'Services', 'slug' => 'services', 'published' => true]);
+    $monitor = $user->monitors()->create([
+        'name' => 'API',
+        'type' => Monitor::TYPE_HTTP,
+        'status' => Monitor::STATUS_UP,
+        'last_checked_at' => now()->subMinute(),
+    ]);
+    $page->monitors()->attach($monitor);
+    foreach (['up', 'up', 'down', 'up'] as $index => $status) {
+        $monitor->checkResults()->create(['status' => $status, 'checked_at' => now()->subMinutes($index + 1)]);
+    }
+
+    $hydrated = 0;
+    CheckResult::retrieved(function () use (&$hydrated): void {
+        $hydrated++;
+    });
+
+    $props = app(MonitorPresenter::class)->publicStatusPage($page);
+    expect($props['statusPage']['monitors'][0]['uptimeLabel'])->toBe('75%')
+        ->and($hydrated)->toBe(0);
+});
+
+it('skips unrelated core and workspace queries during deferred capability requests', function (bool $detail) {
+    $user = User::factory()->create();
+    $monitor = $user->monitors()->create(['name' => 'API', 'type' => Monitor::TYPE_HTTP]);
+    $url = $detail ? route('monitors.show', $monitor) : route('monitors.index');
+    $component = $detail ? 'monitors/show' : 'monitors/index';
+    $prop = $detail ? 'monitorCapabilities' : 'capabilities';
+
+    DB::enableQueryLog();
+    $this->actingAs($user)->get($url, [
+        'X-Inertia' => 'true',
+        'X-Inertia-Version' => app(HandleInertiaRequests::class)->version(request()) ?? '',
+        'X-Inertia-Partial-Component' => $component,
+        'X-Inertia-Partial-Data' => $prop,
+    ])->assertOk()->assertJsonPath("props.$prop", [])->assertJsonMissingPath('props.workspace');
+    $queries = collect(DB::getQueryLog())->pluck('query')->implode("\n");
+    DB::disableQueryLog();
+
+    expect($queries)->not->toContain('notification_logs', 'heartbeat_events', 'check_results', 'workspace_memberships');
+})->with(['monitor list' => false, 'monitor detail' => true]);

@@ -67,6 +67,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('monitors/{monitor:public_id}', [MonitorController::class, 'destroy'])->name('monitors.destroy');
 
     Route::middleware('workspace.feature:advanced')->group(function () {
+        Route::get('workspace/monitor-options', [MonitoringSectionController::class, 'monitorOptions'])->name('workspace.monitor-options');
         Route::post('notification-contacts', [NotificationContactController::class, 'store'])->name('notification-contacts.store');
         Route::put('notification-contacts/{notificationContact}', [NotificationContactController::class, 'update'])->name('notification-contacts.update');
         Route::delete('notification-contacts/{notificationContact}', [NotificationContactController::class, 'destroy'])->name('notification-contacts.destroy');

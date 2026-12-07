@@ -1,7 +1,7 @@
 import { Form } from '@inertiajs/react';
 import { REGEXP_ONLY_DIGITS } from 'input-otp';
 import { Check, Copy, ScanLine } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import AlertError from '@/components/alert-error';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
@@ -18,7 +18,6 @@ import {
     InputOTPSlot,
 } from '@/components/ui/input-otp';
 import { Spinner } from '@/components/ui/spinner';
-import { useAppearance } from '@/hooks/use-appearance';
 import { useClipboard } from '@/hooks/use-clipboard';
 import { OTP_MAX_LENGTH } from '@/hooks/use-two-factor-auth';
 import {
@@ -26,32 +25,6 @@ import {
     surfaceSecondaryButtonClass,
 } from '@/lib/realuptime-theme';
 import { confirm } from '@/routes/two-factor';
-
-function GridScanIcon() {
-    return (
-        <div className="mb-2 rounded-full border border-white/8 bg-[#101b2f] p-1">
-            <div className="relative overflow-hidden rounded-full border border-white/10 bg-[#081428] p-3 text-[#7c8cff]">
-                <div className="absolute inset-0 grid grid-cols-5 opacity-45">
-                    {Array.from({ length: 5 }, (_, i) => (
-                        <div
-                            key={`col-${i + 1}`}
-                            className="border-r border-white/8 last:border-r-0"
-                        />
-                    ))}
-                </div>
-                <div className="absolute inset-0 grid grid-rows-5 opacity-45">
-                    {Array.from({ length: 5 }, (_, i) => (
-                        <div
-                            key={`row-${i + 1}`}
-                            className="border-b border-white/8 last:border-b-0"
-                        />
-                    ))}
-                </div>
-                <ScanLine className="relative z-20 size-6" />
-            </div>
-        </div>
-    );
-}
 
 function TwoFactorSetupStep({
     qrCodeSvg,
@@ -66,7 +39,6 @@ function TwoFactorSetupStep({
     onNextStep: () => void;
     errors: string[];
 }) {
-    const { resolvedAppearance } = useAppearance();
     const [copiedText, copy] = useClipboard();
     const IconComponent = copiedText === manualSetupKey ? Check : Copy;
 
@@ -74,20 +46,14 @@ function TwoFactorSetupStep({
         <AlertError errors={errors} />
     ) : (
         <>
-            <div className="mx-auto flex max-w-md overflow-hidden rounded-[24px] border border-white/8 bg-[#081428] p-5">
-                <div className="mx-auto aspect-square w-64 rounded-[20px] border border-white/8 bg-[#101b2f] p-4">
+            <div className="mx-auto flex w-full max-w-64 justify-center rounded-xl border border-border bg-white p-4">
+                <div className="aspect-square w-full">
                     <div className="z-10 flex h-full w-full items-center justify-center">
                         {qrCodeSvg ? (
                             <img
                                 src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrCodeSvg)}`}
                                 alt="Two-factor authentication QR code"
-                                className="aspect-square w-full rounded-[18px] bg-white p-3"
-                                style={{
-                                    filter:
-                                        resolvedAppearance === 'dark'
-                                            ? 'invert(1) brightness(1.5)'
-                                            : undefined,
-                                }}
+                                className="aspect-square w-full"
                             />
                         ) : (
                             <Spinner />
@@ -105,31 +71,37 @@ function TwoFactorSetupStep({
                 </Button>
             </div>
 
-            <div className="relative flex w-full items-center justify-center text-[12px] tracking-[0.22em] text-[#677a99] uppercase">
-                <div className="absolute inset-0 top-1/2 h-px w-full bg-white/8" />
-                <span className="relative bg-[#101b2f] px-3 py-1">
+            <div className="relative flex w-full items-center justify-center text-[12px] tracking-[0.12em] text-muted-foreground uppercase">
+                <div className="absolute inset-0 top-1/2 h-px w-full bg-border" />
+                <span className="relative bg-card px-3 py-1">
                     Manual setup key
                 </span>
             </div>
 
             <div className="flex w-full">
-                <div className="flex w-full items-stretch overflow-hidden rounded-[18px] border border-white/8 bg-[#081428]">
+                <div className="flex w-full items-stretch overflow-hidden rounded-xl border border-border bg-muted">
                     {!manualSetupKey ? (
-                        <div className="flex h-full w-full items-center justify-center p-4 text-[#9ca7b9]">
+                        <div className="flex h-full w-full items-center justify-center p-4 text-muted-foreground">
                             <Spinner />
                         </div>
                     ) : (
                         <>
                             <input
                                 type="text"
+                                aria-label="Manual setup key"
                                 readOnly
                                 value={manualSetupKey}
-                                className="h-full w-full bg-transparent px-4 py-3 text-sm text-white outline-none"
+                                className="h-full w-full bg-transparent px-4 py-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                             />
                             <button
                                 type="button"
+                                aria-label={
+                                    copiedText === manualSetupKey
+                                        ? 'Setup key copied'
+                                        : 'Copy setup key'
+                                }
                                 onClick={() => copy(manualSetupKey)}
-                                className="border-l border-white/8 px-4 text-[#9ca7b9] transition hover:bg-white/5 hover:text-white"
+                                className="border-l border-border px-4 text-muted-foreground transition hover:bg-muted hover:text-foreground"
                             >
                                 <IconComponent className="size-4" />
                             </button>
@@ -149,13 +121,6 @@ function TwoFactorVerificationStep({
     onBack: () => void;
 }) {
     const [code, setCode] = useState<string>('');
-    const pinInputContainerRef = useRef<HTMLDivElement>(null);
-
-    useEffect(() => {
-        setTimeout(() => {
-            pinInputContainerRef.current?.querySelector('input')?.focus();
-        }, 0);
-    }, []);
 
     return (
         <Form
@@ -171,33 +136,38 @@ function TwoFactorVerificationStep({
                 processing: boolean;
                 errors?: { confirmTwoFactorAuthentication?: { code?: string } };
             }) => (
-                <div
-                    ref={pinInputContainerRef}
-                    className="relative w-full space-y-5"
-                >
+                <div className="relative w-full space-y-5">
                     <div className="flex w-full flex-col items-center space-y-3 py-2">
                         <InputOTP
                             id="otp"
+                            autoFocus
                             name="code"
+                            aria-label="Six-digit authentication code"
+                            aria-describedby={
+                                errors?.confirmTwoFactorAuthentication?.code
+                                    ? 'setup-code-error'
+                                    : undefined
+                            }
                             maxLength={OTP_MAX_LENGTH}
                             onChange={setCode}
                             disabled={processing}
                             pattern={REGEXP_ONLY_DIGITS}
                         >
-                            <InputOTPGroup className="gap-2">
+                            <InputOTPGroup className="gap-1 sm:gap-2">
                                 {Array.from(
                                     { length: OTP_MAX_LENGTH },
                                     (_, index) => (
                                         <InputOTPSlot
                                             key={index}
                                             index={index}
-                                            className="h-12 w-12 rounded-[16px] border border-white/10 bg-[#081428] text-base text-white shadow-none first:rounded-[16px] first:border first:border-white/10 last:rounded-[16px] last:border"
+                                            className="h-11 w-8 rounded-lg border border-border bg-muted text-base text-foreground shadow-none first:rounded-lg first:border last:rounded-lg min-[380px]:w-10 sm:h-12 sm:w-12"
                                         />
                                     ),
                                 )}
                             </InputOTPGroup>
                         </InputOTP>
                         <InputError
+                            id="setup-code-error"
                             message={
                                 errors?.confirmTwoFactorAuthentication?.code
                             }
@@ -318,13 +288,16 @@ export default function TwoFactorSetupModal({
 
     return (
         <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
-            <DialogContent className="border-white/8 bg-[#101b2f] text-white sm:max-w-md">
+            <DialogContent className="border-border bg-card text-foreground sm:max-w-md">
                 <DialogHeader className="flex items-center justify-center gap-3">
-                    <GridScanIcon />
-                    <DialogTitle className="text-center text-[24px] font-semibold tracking-[-0.04em] text-white">
+                    <ScanLine
+                        aria-hidden="true"
+                        className="size-10 rounded-xl bg-primary/20 p-2 text-brand-ink"
+                    />
+                    <DialogTitle className="text-center text-[24px] font-semibold tracking-[-0.04em] text-foreground">
                         {modalConfig.title}
                     </DialogTitle>
-                    <DialogDescription className="text-center text-[14px] leading-6 text-[#9ca7b9]">
+                    <DialogDescription className="text-center text-[14px] leading-6 text-muted-foreground">
                         {modalConfig.description}
                     </DialogDescription>
                 </DialogHeader>

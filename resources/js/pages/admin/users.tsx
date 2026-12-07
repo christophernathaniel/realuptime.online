@@ -1,17 +1,30 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
-    ArrowRight,
+    ArrowUpRight,
     CheckCircle2,
-    MailPlus,
+    ChevronDown,
+    CircleAlert,
+    Plus,
     Search,
-    Trash2,
-    Users,
-    XCircle,
+    UsersRound,
 } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { SummaryCard } from '@/components/admin/summary-card';
+import InputError from '@/components/input-error';
 import { PageCard } from '@/components/monitoring/page-card';
 import { PaginationStrip } from '@/components/monitoring/pagination-strip';
+import { WorkspacePageHeader } from '@/components/monitoring/workspace-page-header';
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+    DialogTrigger,
+} from '@/components/ui/dialog';
 import MonitoringLayout from '@/layouts/monitoring-layout';
 import type { PaginatedData } from '@/types/monitoring';
 
@@ -69,20 +82,120 @@ type AdminUsersPageProps = {
     };
 };
 
-function SummaryCard({
-    label,
-    value,
+const accountFields = [
+    { key: 'name', label: 'Full name', type: 'text', autoComplete: 'off' },
+    {
+        key: 'email',
+        label: 'Email address',
+        type: 'email',
+        autoComplete: 'off',
+    },
+    {
+        key: 'password',
+        label: 'Password',
+        type: 'password',
+        autoComplete: 'new-password',
+    },
+    {
+        key: 'password_confirmation',
+        label: 'Confirm password',
+        type: 'password',
+        autoComplete: 'new-password',
+    },
+] as const;
+
+function CreateAccount({
+    defaults,
 }: {
-    label: string;
-    value: string | number;
+    defaults: AdminUsersPageProps['formDefaults'];
 }) {
+    const [open, setOpen] = useState(false);
+    const form = useForm(defaults);
+    function changeOpen(next: boolean) {
+        if (!next) {
+            form.reset();
+            form.clearErrors();
+        }
+        setOpen(next);
+    }
+
     return (
-        <PageCard className="px-5 py-4">
-            <div className="text-sm text-[#9ca7b9]">{label}</div>
-            <div className="mt-1 text-[28px] font-semibold text-white">
-                {value}
-            </div>
-        </PageCard>
+        <Dialog open={open} onOpenChange={changeOpen}>
+            <DialogTrigger asChild>
+                <button type="button" className="workspace-primary-action">
+                    <Plus className="size-4" />
+                    Create account
+                </button>
+            </DialogTrigger>
+            <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-3xl bg-card sm:p-7">
+                <DialogHeader>
+                    <DialogTitle>Create account</DialogTitle>
+                    <DialogDescription>
+                        New accounts have standard access to their own
+                        workspace.
+                    </DialogDescription>
+                </DialogHeader>
+                <form
+                    className="space-y-4"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        form.post('/admin/users', {
+                            preserveScroll: true,
+                            onSuccess: () => changeOpen(false),
+                        });
+                    }}
+                >
+                    {accountFields.map(({ key, label, type, autoComplete }) => (
+                        <div key={key} className="grid gap-2">
+                            <label
+                                htmlFor={`new-user-${key}`}
+                                className="text-sm font-medium"
+                            >
+                                {label}
+                            </label>
+                            <input
+                                id={`new-user-${key}`}
+                                type={type}
+                                autoComplete={autoComplete}
+                                required
+                                value={form.data[key]}
+                                onChange={(event) =>
+                                    form.setData(key, event.target.value)
+                                }
+                                aria-invalid={!!form.errors[key]}
+                                aria-describedby={
+                                    form.errors[key]
+                                        ? `new-user-${key}-error`
+                                        : undefined
+                                }
+                                className="h-11 w-full rounded-xl border border-border bg-muted px-4 text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                            />
+                            <InputError
+                                id={`new-user-${key}-error`}
+                                message={form.errors[key]}
+                            />
+                        </div>
+                    ))}
+                    <DialogFooter>
+                        <DialogClose asChild>
+                            <button
+                                type="button"
+                                className="rounded-xl px-4 py-2.5 text-sm font-medium hover:bg-muted"
+                            >
+                                Cancel
+                            </button>
+                        </DialogClose>
+                        <button
+                            type="submit"
+                            disabled={form.processing}
+                            className="workspace-primary-action"
+                        >
+                            {form.processing ? 'Creating…' : 'Create account'}
+                        </button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
     );
 }
 
@@ -93,423 +206,212 @@ export default function AdminUsersPage({
     users,
     formDefaults,
 }: AdminUsersPageProps) {
-    const form = useForm(formDefaults);
-    const formErrors = Object.values(form.errors);
     const auth = usePage<{ auth: { user: { id: number } } }>().props.auth;
     const [search, setSearch] = useState(filters.search);
+    const grid =
+        'md:grid-cols-[minmax(12rem,1.8fr)_minmax(6rem,1fr)_5rem_minmax(5.5rem,.9fr)_1rem]';
+    const billingIcon = billingConfiguration.ready ? (
+        <CheckCircle2 className="size-4 text-positive" />
+    ) : (
+        <CircleAlert className="size-4 text-muted-foreground" />
+    );
+    function submitSearch(event: FormEvent) {
+        event.preventDefault();
+        const query = search.trim();
+        router.get('/admin/users', query ? { search: query } : {}, {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        });
+    }
 
     return (
         <MonitoringLayout>
             <Head title="Platform admin" />
-            <div className="space-y-5">
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-                    <div>
-                        <div className="text-[11px] font-semibold tracking-[0.26em] text-[#7f8b9b] uppercase">
-                            Platform support
-                        </div>
-                        <h1 className="mt-2 text-[40px] font-semibold tracking-[-0.06em] text-white lg:text-[46px]">
-                            Platform admin
-                            <span className="text-[#7c8cff]">.</span>
-                        </h1>
-                        <div className="mt-2 max-w-[860px] text-[16px] text-[#9ca7b9]">
-                            Review every signed-up account, inspect plan state
-                            and live usage, and open a full support view for
-                            billing, monitors, sessions, contacts, and recent
-                            activity.
-                        </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3 xl:grid-cols-5 [&>*:last-child]:col-span-2 xl:[&>*:last-child]:col-span-1">
-                        <SummaryCard label="Accounts" value={summary.users} />
-                        <SummaryCard
-                            label="Main admins"
-                            value={summary.admins}
-                        />
-                        <SummaryCard
-                            label="Monitors"
-                            value={summary.monitors}
-                        />
-                        <SummaryCard
-                            label="Courtesy extensions"
-                            value={summary.supportExtensions}
-                        />
-                        <SummaryCard
-                            label="Open incidents"
-                            value={summary.openIncidents}
-                        />
-                    </div>
+            <div className="min-w-0 space-y-6">
+                <WorkspacePageHeader
+                    title="Platform admin"
+                    description="Manage accounts, subscriptions and workspace access."
+                    actions={<CreateAccount defaults={formDefaults} />}
+                />
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+                    <SummaryCard label="Accounts" value={summary.users} />
+                    <SummaryCard label="Main admins" value={summary.admins} />
+                    <SummaryCard label="Monitors" value={summary.monitors} />
+                    <SummaryCard
+                        label="Courtesy extensions"
+                        value={summary.supportExtensions}
+                    />
+                    <SummaryCard
+                        label="Open incidents"
+                        value={summary.openIncidents}
+                    />
                 </div>
-
-                <PageCard className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="flex min-w-0 items-start gap-3">
-                        {billingConfiguration.ready ? (
-                            <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-[#57c7c2]" />
-                        ) : (
-                            <XCircle className="mt-0.5 size-5 shrink-0 text-[#ff858b]" />
-                        )}
-                        <div className="min-w-0">
-                            <div className="font-medium text-white">
-                                Stripe billing{' '}
-                                {billingConfiguration.ready
-                                    ? 'configuration is complete'
-                                    : 'configuration is incomplete'}
-                            </div>
-                            <div className="mt-1 text-sm text-[#9ca7b9]">
-                                {billingConfiguration.ready
-                                    ? 'Keys, webhook verification, and both paid price IDs are configured.'
-                                    : `Missing: ${billingConfiguration.missing.join(', ')}`}
-                            </div>
-                        </div>
+                <PageCard className="overflow-hidden">
+                    <div className="flex flex-col gap-4 px-5 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+                        <h2 className="font-ui text-lg font-semibold">
+                            Account directory
+                        </h2>
+                        <form
+                            onSubmit={submitSearch}
+                            role="search"
+                            aria-label="Account directory"
+                            className="flex w-full flex-wrap items-center gap-2 lg:max-w-md"
+                        >
+                            <label className="relative min-w-32 flex-1">
+                                <span className="sr-only">
+                                    Search accounts by name or email
+                                </span>
+                                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                                <input
+                                    type="search"
+                                    value={search}
+                                    onChange={(event) =>
+                                        setSearch(event.target.value)
+                                    }
+                                    placeholder="Name or email"
+                                    className="h-10 w-full rounded-xl border border-border bg-muted pr-3 pl-9 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                                />
+                            </label>
+                            <button
+                                type="submit"
+                                className="h-10 rounded-xl border border-border px-4 text-sm font-medium hover:bg-muted"
+                            >
+                                Search
+                            </button>
+                            {filters.search && (
+                                <Link
+                                    href="/admin/users"
+                                    replace
+                                    preserveScroll
+                                    className="text-sm font-medium underline underline-offset-4"
+                                >
+                                    Clear filter
+                                </Link>
+                            )}
+                        </form>
                     </div>
-                    <div className="font-mono text-xs break-all text-[#9badca]">
-                        {billingConfiguration.webhookUrl}
+                    {users.data.length ? (
+                        <>
+                            <div
+                                aria-hidden="true"
+                                className={`hidden items-center gap-4 border-y border-border bg-muted/50 px-6 py-3 text-xs font-medium text-muted-foreground md:grid ${grid}`}
+                            >
+                                <span>Account</span>
+                                <span>Membership</span>
+                                <span>Monitors</span>
+                                <span>Last active</span>
+                                <span />
+                            </div>
+                            <ul className="divide-y divide-border border-t border-border md:border-t-0">
+                                {users.data.map((user) => (
+                                    <li key={user.id}>
+                                        <Link
+                                            href={user.showUrl}
+                                            className={`group grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-5 py-4 transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-6 ${grid}`}
+                                        >
+                                            <div className="min-w-0">
+                                                <div className="flex flex-wrap items-center gap-2 font-semibold group-hover:underline">
+                                                    <span className="break-words">
+                                                        {user.name}
+                                                    </span>
+                                                    {user.id ===
+                                                        auth.user.id && (
+                                                        <span className="text-xs font-normal text-muted-foreground">
+                                                            (you)
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="text-sm break-all text-muted-foreground">
+                                                    {user.email}
+                                                </div>
+                                            </div>
+                                            <div className="row-start-2 flex flex-wrap items-center gap-2 text-xs md:row-auto">
+                                                <span className="rounded-full bg-muted px-2.5 py-1 font-semibold">
+                                                    {user.membershipPlanLabel}
+                                                </span>
+                                                {user.isAdmin && (
+                                                    <span className="text-muted-foreground">
+                                                        Main admin
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <span className="hidden text-sm tabular-nums md:block">
+                                                <span className="sr-only">
+                                                    Monitors:{' '}
+                                                </span>
+                                                {user.monitorsCount}
+                                            </span>
+                                            <span className="hidden text-sm text-muted-foreground md:block">
+                                                <span className="sr-only">
+                                                    Last active:{' '}
+                                                </span>
+                                                {user.lastActiveLabel}
+                                            </span>
+                                            <ArrowUpRight
+                                                aria-hidden="true"
+                                                className="col-start-2 row-start-1 size-4 justify-self-end text-muted-foreground md:col-auto md:row-auto"
+                                            />
+                                        </Link>
+                                    </li>
+                                ))}
+                            </ul>
+                        </>
+                    ) : (
+                        <div className="grid justify-items-center gap-3 border-t border-border px-5 py-12 text-center">
+                            <UsersRound className="size-6 text-muted-foreground" />
+                            <h3 className="font-medium">
+                                {filters.search
+                                    ? 'No matching accounts'
+                                    : 'No accounts yet'}
+                            </h3>
+                            {filters.search && (
+                                <Link
+                                    href="/admin/users"
+                                    replace
+                                    preserveScroll
+                                    className="text-sm underline underline-offset-4"
+                                >
+                                    Show all accounts
+                                </Link>
+                            )}
+                        </div>
+                    )}
+                    <div className="px-5 sm:px-6">
+                        <PaginationStrip
+                            className="pb-4"
+                            currentPage={users.currentPage}
+                            lastPage={users.lastPage}
+                            from={users.from}
+                            to={users.to}
+                            total={users.total}
+                            previousPageUrl={users.previousPageUrl}
+                            nextPageUrl={users.nextPageUrl}
+                        />
                     </div>
                 </PageCard>
-
-                <div className="grid gap-5 xl:grid-cols-[minmax(0,1.18fr)_400px]">
-                    <section className="space-y-4">
-                        <PageCard className="space-y-5 p-6">
-                            <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-                                <div>
-                                    <div className="flex items-center gap-3 text-[24px] font-semibold text-white">
-                                        <Users className="size-5 text-[#7c8cff]" />
-                                        Account queue
-                                    </div>
-                                    <div className="mt-2 text-[15px] text-[#9ca7b9]">
-                                        Search by name or email, then open the
-                                        account for the full support view.
-                                    </div>
-                                </div>
-
-                                <form
-                                    className="w-full max-w-[360px]"
-                                    onSubmit={(event: FormEvent) => {
-                                        event.preventDefault();
-                                        router.get(
-                                            '/admin/users',
-                                            { search },
-                                            {
-                                                preserveState: true,
-                                                preserveScroll: true,
-                                                replace: true,
-                                            },
-                                        );
-                                    }}
-                                >
-                                    <label className="relative block">
-                                        <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-[#7f8b9b]" />
-                                        <input
-                                            value={search}
-                                            onChange={(event) =>
-                                                setSearch(event.target.value)
-                                            }
-                                            placeholder="Search accounts"
-                                            className="h-12 w-full rounded-[16px] border border-white/10 bg-[#0b1425] pr-4 pl-11 text-sm text-white outline-none placeholder:text-[#7f8b9b]"
-                                        />
-                                    </label>
-                                </form>
-                            </div>
-
-                            <div className="space-y-4">
-                                {users.data.length === 0 ? (
-                                    <div className="rounded-[18px] border border-white/8 bg-[#171d28] px-5 py-5 text-[15px] text-[#9ca7b9]">
-                                        No accounts matched the current search.
-                                    </div>
-                                ) : (
-                                    users.data.map((user) => (
-                                        <div
-                                            key={user.id}
-                                            className="rounded-[20px] border border-white/8 bg-[#171d28] px-5 py-5"
-                                        >
-                                            <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-                                                <div className="min-w-0">
-                                                    <div className="flex flex-wrap items-center gap-2 text-[18px] font-semibold text-white">
-                                                        <span>{user.name}</span>
-                                                        <span className="rounded-full border border-white/8 px-2 py-0.5 text-[11px] tracking-[0.18em] text-[#9ca7b9] uppercase">
-                                                            {user.emailVerified
-                                                                ? 'Verified'
-                                                                : 'Unverified'}
-                                                        </span>
-                                                        <span className="rounded-full border border-[#4d7cff]/20 bg-[#102240] px-2 py-0.5 text-[11px] tracking-[0.18em] text-[#dce6fb] uppercase">
-                                                            {
-                                                                user.membershipPlanLabel
-                                                            }
-                                                        </span>
-                                                        {user.isAdmin ? (
-                                                            <span className="rounded-full border border-[#7c8cff]/20 bg-[#171c33] px-2 py-0.5 text-[11px] tracking-[0.18em] text-[#dbe1ff] uppercase">
-                                                                Main admin
-                                                            </span>
-                                                        ) : null}
-                                                        {user.supportExtension ? (
-                                                            <span className="rounded-full border border-[#57c7c2]/20 bg-[#0f2527] px-2 py-0.5 text-[11px] tracking-[0.18em] text-[#9de5e0] uppercase">
-                                                                Courtesy until{' '}
-                                                                {user
-                                                                    .supportExtension
-                                                                    .expiresAt ??
-                                                                    'set'}
-                                                            </span>
-                                                        ) : null}
-                                                        {auth.user.id ===
-                                                        user.id ? (
-                                                            <span className="rounded-full border border-white/8 px-2 py-0.5 text-[11px] tracking-[0.18em] text-[#dce6fb] uppercase">
-                                                                You
-                                                            </span>
-                                                        ) : null}
-                                                    </div>
-                                                    <div className="mt-1 text-sm break-all text-[#9ca7b9]">
-                                                        {user.email}
-                                                    </div>
-                                                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-[12px] text-[#7081a2]">
-                                                        <span>
-                                                            Created{' '}
-                                                            {user.createdAt ??
-                                                                'Unknown'}
-                                                        </span>
-                                                        <span>
-                                                            Last active{' '}
-                                                            {
-                                                                user.lastActiveLabel
-                                                            }
-                                                        </span>
-                                                        <span>
-                                                            Plan source{' '}
-                                                            {user.membershipSource ===
-                                                            'admin'
-                                                                ? 'Admin override'
-                                                                : user.membershipSource ===
-                                                                    'stripe'
-                                                                  ? 'Stripe subscription'
-                                                                  : user.membershipSource ===
-                                                                      'support'
-                                                                    ? 'Courtesy extension'
-                                                                    : 'Free default'}
-                                                        </span>
-                                                        {user.hasSubscription ? (
-                                                            <span>
-                                                                Stripe record
-                                                                present
-                                                            </span>
-                                                        ) : null}
-                                                    </div>
-                                                </div>
-
-                                                <div className="flex flex-wrap gap-3">
-                                                    <Link
-                                                        href={user.showUrl}
-                                                        className="inline-flex items-center gap-2 rounded-[14px] bg-[#7c8cff] px-4 py-2.5 text-sm font-medium text-white"
-                                                    >
-                                                        Open account
-                                                        <ArrowRight className="size-4" />
-                                                    </Link>
-                                                    {auth.user.id !==
-                                                    user.id ? (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                if (
-                                                                    window.confirm(
-                                                                        `Delete user "${user.email}"? This also deletes their workspace data.`,
-                                                                    )
-                                                                ) {
-                                                                    router.delete(
-                                                                        `/admin/users/${user.id}`,
-                                                                        {
-                                                                            preserveScroll: true,
-                                                                        },
-                                                                    );
-                                                                }
-                                                            }}
-                                                            className="inline-flex items-center gap-2 rounded-[14px] border border-[#ff6269]/25 bg-[#231320] px-4 py-2.5 text-sm text-[#ffd4d7]"
-                                                        >
-                                                            <Trash2 className="size-4" />
-                                                            Delete
-                                                        </button>
-                                                    ) : null}
-                                                </div>
-                                            </div>
-
-                                            <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                                                <div className="rounded-[14px] bg-[#121821] px-4 py-3">
-                                                    <div className="text-[12px] text-[#7f8eab]">
-                                                        Monitors
-                                                    </div>
-                                                    <div className="mt-1 text-[20px] font-semibold text-white">
-                                                        {user.monitorsCount}
-                                                    </div>
-                                                </div>
-                                                <div className="rounded-[14px] bg-[#121821] px-4 py-3">
-                                                    <div className="text-[12px] text-[#7f8eab]">
-                                                        Open incidents
-                                                    </div>
-                                                    <div className="mt-1 text-[20px] font-semibold text-white">
-                                                        {
-                                                            user.openIncidentsCount
-                                                        }
-                                                    </div>
-                                                </div>
-                                                <div className="rounded-[14px] bg-[#121821] px-4 py-3">
-                                                    <div className="text-[12px] text-[#7f8eab]">
-                                                        Status pages
-                                                    </div>
-                                                    <div className="mt-1 text-[20px] font-semibold text-white">
-                                                        {user.statusPagesCount}
-                                                    </div>
-                                                </div>
-                                                <div className="rounded-[14px] bg-[#121821] px-4 py-3">
-                                                    <div className="text-[12px] text-[#7f8eab]">
-                                                        Active sessions
-                                                    </div>
-                                                    <div className="mt-1 text-[20px] font-semibold text-white">
-                                                        {
-                                                            user.activeSessionsCount
-                                                        }
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <div className="mt-3 flex flex-wrap gap-3 text-[13px] text-[#9badca]">
-                                                <span className="rounded-full bg-[#121821] px-3 py-2">
-                                                    Contacts{' '}
-                                                    {user.contactsCount}
-                                                </span>
-                                                <span className="rounded-full bg-[#121821] px-3 py-2">
-                                                    Team members{' '}
-                                                    {user.acceptedMembersCount}
-                                                </span>
-                                                <span className="rounded-full bg-[#121821] px-3 py-2">
-                                                    Pending invites{' '}
-                                                    {
-                                                        user.pendingInvitationsCount
-                                                    }
-                                                </span>
-                                            </div>
-                                        </div>
-                                    ))
-                                )}
-                            </div>
-
-                            <PaginationStrip
-                                currentPage={users.currentPage}
-                                lastPage={users.lastPage}
-                                from={users.from}
-                                to={users.to}
-                                total={users.total}
-                                previousPageUrl={users.previousPageUrl}
-                                nextPageUrl={users.nextPageUrl}
-                            />
-                        </PageCard>
-                    </section>
-
-                    <aside className="space-y-4">
-                        <PageCard className="space-y-5 p-6">
-                            <div className="flex items-center gap-3 text-[24px] font-semibold text-white">
-                                <MailPlus className="size-5 text-[#7c8cff]" />
-                                Create account
-                            </div>
-                            <div className="text-[15px] text-[#9ca7b9]">
-                                Accounts created here are standard users by
-                                default. Use the account view to handle plan
-                                support, billing context, and deeper operational
-                                troubleshooting.
-                            </div>
-
-                            <form
-                                className="space-y-4"
-                                onSubmit={(event: FormEvent) => {
-                                    event.preventDefault();
-                                    form.post('/admin/users', {
-                                        preserveScroll: true,
-                                        onSuccess: () => form.reset(),
-                                    });
-                                }}
-                            >
-                                {formErrors.length > 0 ? (
-                                    <div className="rounded-[16px] border border-[#ff6269]/20 bg-[#2a1621] px-4 py-3 text-sm text-[#ffd4d7]">
-                                        {formErrors.join(' ')}
-                                    </div>
-                                ) : null}
-
-                                <label className="space-y-2">
-                                    <span className="text-[15px] text-[#dce6fb]">
-                                        Name
-                                    </span>
-                                    <input
-                                        value={form.data.name}
-                                        onChange={(event) =>
-                                            form.setData(
-                                                'name',
-                                                event.target.value,
-                                            )
-                                        }
-                                        className="h-11 w-full rounded-[14px] border border-white/10 bg-[#0b1425] px-4 text-sm text-white outline-none"
-                                        placeholder="Alex Carter"
-                                    />
-                                </label>
-
-                                <label className="space-y-2">
-                                    <span className="text-[15px] text-[#dce6fb]">
-                                        Email
-                                    </span>
-                                    <input
-                                        value={form.data.email}
-                                        onChange={(event) =>
-                                            form.setData(
-                                                'email',
-                                                event.target.value,
-                                            )
-                                        }
-                                        className="h-11 w-full rounded-[14px] border border-white/10 bg-[#0b1425] px-4 text-sm text-white outline-none"
-                                        placeholder="alex@example.com"
-                                    />
-                                </label>
-
-                                <label className="space-y-2">
-                                    <span className="text-[15px] text-[#dce6fb]">
-                                        Password
-                                    </span>
-                                    <input
-                                        type="password"
-                                        value={form.data.password}
-                                        onChange={(event) =>
-                                            form.setData(
-                                                'password',
-                                                event.target.value,
-                                            )
-                                        }
-                                        className="h-11 w-full rounded-[14px] border border-white/10 bg-[#0b1425] px-4 text-sm text-white outline-none"
-                                        placeholder="Choose a password"
-                                    />
-                                </label>
-
-                                <label className="space-y-2">
-                                    <span className="text-[15px] text-[#dce6fb]">
-                                        Confirm password
-                                    </span>
-                                    <input
-                                        type="password"
-                                        value={form.data.password_confirmation}
-                                        onChange={(event) =>
-                                            form.setData(
-                                                'password_confirmation',
-                                                event.target.value,
-                                            )
-                                        }
-                                        className="h-11 w-full rounded-[14px] border border-white/10 bg-[#0b1425] px-4 text-sm text-white outline-none"
-                                        placeholder="Repeat the password"
-                                    />
-                                </label>
-
-                                <button
-                                    type="submit"
-                                    disabled={form.processing}
-                                    className="inline-flex h-11 items-center gap-2 rounded-[14px] bg-[#7c8cff] px-4 text-sm font-medium text-white"
-                                >
-                                    <MailPlus className="size-4" />
-                                    Create standard user
-                                </button>
-                            </form>
-                        </PageCard>
-                    </aside>
-                </div>
+                <details className="group rounded-2xl border border-border bg-card px-5">
+                    <summary className="flex cursor-pointer list-none items-center gap-2 py-4 text-sm font-medium [&::-webkit-details-marker]:hidden">
+                        {billingIcon} Stripe billing
+                        <span className="text-xs font-normal text-muted-foreground">
+                            {billingConfiguration.ready
+                                ? 'Configured'
+                                : 'Setup incomplete'}
+                        </span>
+                        <ChevronDown className="ml-auto size-4 transition-transform group-open:rotate-180" />
+                    </summary>
+                    <div className="space-y-2 border-t border-border py-4 text-sm text-muted-foreground">
+                        <p>
+                            {billingConfiguration.ready
+                                ? 'Keys, webhooks and paid prices are configured.'
+                                : `Missing: ${billingConfiguration.missing.join(', ')}`}
+                        </p>
+                        <p className="break-all">
+                            Webhook endpoint{' '}
+                            <code>{billingConfiguration.webhookUrl}</code>
+                        </p>
+                    </div>
+                </details>
             </div>
         </MonitoringLayout>
     );

@@ -5,7 +5,7 @@ return [
         'free' => [
             'label' => 'Free',
             'monthly_price_pence' => 0,
-            'monitor_limit' => 10,
+            'monitor_limit' => 2,
             'minimum_interval_seconds' => 300,
             'advanced_workspace_features' => false,
             'downtime_webhooks' => false,
@@ -13,8 +13,8 @@ return [
         ],
         'premium' => [
             'label' => 'Premium',
-            'monthly_price_pence' => 599,
-            'monitor_limit' => 50,
+            'monthly_price_pence' => 2500,
+            'monitor_limit' => 25,
             'minimum_interval_seconds' => 60,
             'advanced_workspace_features' => true,
             'downtime_webhooks' => true,
@@ -22,7 +22,7 @@ return [
         ],
         'ultra' => [
             'label' => 'Ultra',
-            'monthly_price_pence' => 1599,
+            'monthly_price_pence' => 6000,
             'monitor_limit' => 200,
             'minimum_interval_seconds' => 60,
             'advanced_workspace_features' => true,

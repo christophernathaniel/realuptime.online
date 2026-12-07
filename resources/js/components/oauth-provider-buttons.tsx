@@ -35,16 +35,17 @@ export function OAuthProviderButtons({
                     Chrome;
 
                 return (
-                    <a key={provider.key} href={provider.redirectUrl} className="block">
-                        <Button
-                        type="button"
+                    <Button
+                        key={provider.key}
+                        asChild
                         variant="outline"
-                        className="h-12 w-full justify-center gap-2 rounded-[18px] border-white/10 bg-[#101b2f] text-[#dce6fb] shadow-none hover:bg-[#15233d] hover:text-white"
+                        className="h-11 w-full gap-2 rounded-xl border-border bg-card text-foreground hover:bg-muted"
                     >
-                        <Icon className="size-4" />
-                        Continue with {provider.label}
+                        <a href={provider.redirectUrl}>
+                            <Icon className="size-4" aria-hidden="true" />
+                            Continue with {provider.label}
+                        </a>
                     </Button>
-                    </a>
                 );
             })}
         </div>

@@ -24,24 +24,38 @@ type Props = {
 };
 
 export default function Register({ oauthProviders }: Props) {
-    const hasOAuthProviders = oauthProviders.length > 0;
+    const hasOAuthProviders = oauthProviders.some(
+        (provider) => provider.enabled,
+    );
 
     return (
         <AuthLayout
             title="Create your account"
-            description="Start monitoring websites, HTTP endpoints, TCP ports, and ping targets from a single workspace."
+            description="Set up a RealUptime workspace to monitor your services."
             variant="form-only"
         >
             <Head title="Register" />
 
+            <p className="mb-5 text-sm leading-6 text-muted-foreground">
+                By creating an account, you agree to the{' '}
+                <TextLink href="/terms-and-conditions">
+                    Terms and Conditions
+                </TextLink>
+                . See how we use your data in our{' '}
+                <TextLink href="/privacy-policy">Privacy Policy</TextLink>.
+            </p>
+
             {hasOAuthProviders ? (
                 <>
-                    <OAuthProviderButtons providers={oauthProviders} className="mb-6" />
+                    <OAuthProviderButtons
+                        providers={oauthProviders}
+                        className="mb-6"
+                    />
 
-                    <div className="mb-6 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.26em] text-[#6f82a3]">
-                        <span className="h-px flex-1 bg-white/8" />
+                    <div className="mb-6 flex items-center gap-3 font-ui text-xs font-semibold tracking-[0.1em] text-muted-foreground uppercase">
+                        <span className="h-px flex-1 bg-border" />
                         Or sign up with email
-                        <span className="h-px flex-1 bg-white/8" />
+                        <span className="h-px flex-1 bg-border" />
                     </div>
                 </>
             ) : null}
@@ -57,7 +71,10 @@ export default function Register({ oauthProviders }: Props) {
                     <>
                         <div className="grid gap-5">
                             <div className="grid gap-2.5">
-                                <Label htmlFor="name" className={surfaceLabelClass}>
+                                <Label
+                                    htmlFor="name"
+                                    className={surfaceLabelClass}
+                                >
                                     Name
                                 </Label>
                                 <Input
@@ -65,48 +82,74 @@ export default function Register({ oauthProviders }: Props) {
                                     type="text"
                                     required
                                     autoFocus
-                                    tabIndex={1}
                                     autoComplete="name"
                                     name="name"
+                                    aria-invalid={!!errors.name}
+                                    aria-describedby={
+                                        errors.name ? 'name-error' : undefined
+                                    }
                                     placeholder="Full name"
                                     className={surfaceInputClass}
                                 />
-                                <InputError message={errors.name} />
+                                <InputError
+                                    id="name-error"
+                                    message={errors.name}
+                                />
                             </div>
 
                             <div className="grid gap-2.5">
-                                <Label htmlFor="email" className={surfaceLabelClass}>
+                                <Label
+                                    htmlFor="email"
+                                    className={surfaceLabelClass}
+                                >
                                     Email address
                                 </Label>
                                 <Input
                                     id="email"
-                                    type="text"
+                                    type="email"
                                     required
-                                    tabIndex={2}
                                     inputMode="email"
                                     autoComplete="email"
                                     name="email"
+                                    aria-invalid={!!errors.email}
+                                    aria-describedby={
+                                        errors.email ? 'email-error' : undefined
+                                    }
                                     placeholder="email@example.com"
                                     className={surfaceInputClass}
                                 />
-                                <InputError message={errors.email} />
+                                <InputError
+                                    id="email-error"
+                                    message={errors.email}
+                                />
                             </div>
 
                             <div className="grid gap-2.5">
-                                <Label htmlFor="password" className={surfaceLabelClass}>
+                                <Label
+                                    htmlFor="password"
+                                    className={surfaceLabelClass}
+                                >
                                     Password
                                 </Label>
                                 <Input
                                     id="password"
                                     type="password"
                                     required
-                                    tabIndex={3}
                                     autoComplete="new-password"
                                     name="password"
+                                    aria-invalid={!!errors.password}
+                                    aria-describedby={
+                                        errors.password
+                                            ? 'password-error'
+                                            : undefined
+                                    }
                                     placeholder="Password"
                                     className={surfaceInputClass}
                                 />
-                                <InputError message={errors.password} />
+                                <InputError
+                                    id="password-error"
+                                    message={errors.password}
+                                />
                             </div>
 
                             <div className="grid gap-2.5">
@@ -120,21 +163,29 @@ export default function Register({ oauthProviders }: Props) {
                                     id="password_confirmation"
                                     type="password"
                                     required
-                                    tabIndex={4}
                                     autoComplete="new-password"
                                     name="password_confirmation"
+                                    aria-invalid={
+                                        !!errors.password_confirmation
+                                    }
+                                    aria-describedby={
+                                        errors.password_confirmation
+                                            ? 'password_confirmation-error'
+                                            : undefined
+                                    }
                                     placeholder="Confirm password"
                                     className={surfaceInputClass}
                                 />
                                 <InputError
+                                    id="password_confirmation-error"
                                     message={errors.password_confirmation}
                                 />
                             </div>
 
                             <Button
                                 type="submit"
+                                disabled={processing}
                                 className={surfacePrimaryButtonClass}
-                                tabIndex={5}
                                 data-test="register-user-button"
                             >
                                 {processing ? <Spinner /> : null}
@@ -144,9 +195,7 @@ export default function Register({ oauthProviders }: Props) {
 
                         <div className={`text-center ${surfaceMutedTextClass}`}>
                             Already have an account?{' '}
-                            <TextLink href="/login" tabIndex={6}>
-                                Log in
-                            </TextLink>
+                            <TextLink href="/login">Log in</TextLink>
                         </div>
                     </>
                 )}

@@ -32,8 +32,16 @@ class MonitorController extends Controller
     {
         $workspace = $this->workspaces->current($request);
 
+        $index = function () use ($workspace): array {
+            static $data;
+
+            return $data ??= $this->presenter->indexPage($workspace);
+        };
+
         return Inertia::render('monitors/index', [
-            ...$this->presenter->indexPage($workspace),
+            'summary' => fn () => $index()['summary'],
+            'last24Hours' => fn () => $index()['last24Hours'],
+            'monitors' => fn () => $index()['monitors'],
             'capabilities' => Inertia::defer(
                 fn () => $this->presenter->indexCapabilities($workspace),
                 'monitor-insights',
@@ -105,17 +113,17 @@ class MonitorController extends Controller
         $responseGranularity = $request->string('response_granularity')->toString();
 
         return Inertia::render('monitors/show', [
-            ...$this->presenter->showPage($monitor),
+            'monitor' => fn () => $this->presenter->showPage($monitor)['monitor'],
             'monitorReliability' => Inertia::defer(
-                fn () => $this->presenter->showReliability($monitor->fresh())['monitorReliability'],
+                fn () => $this->presenter->showReliability($monitor)['monitorReliability'],
                 'monitor-reliability',
             ),
             'monitorLatency' => Inertia::defer(
-                fn () => $this->presenter->showLatency($monitor->fresh(), $responseRange, $responseGranularity)['monitorLatency'],
+                fn () => $this->presenter->showLatency($monitor, $responseRange, $responseGranularity)['monitorLatency'],
                 'monitor-latency',
             ),
             'monitorCapabilities' => Inertia::defer(
-                fn () => $this->presenter->showCapabilities($monitor->fresh())['monitorCapabilities'],
+                fn () => $this->presenter->showCapabilities($monitor)['monitorCapabilities'],
                 'monitor-capabilities',
             ),
         ]);

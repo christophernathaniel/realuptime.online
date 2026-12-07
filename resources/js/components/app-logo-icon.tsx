@@ -2,10 +2,16 @@ import type { SVGAttributes } from 'react';
 
 export default function AppLogoIcon(props: SVGAttributes<SVGElement>) {
     return (
-        <svg {...props} viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
-            <rect x="7" y="8" width="10" height="32" rx="5" fill="#57C7C2" />
-            <rect x="19" y="8" width="10" height="32" rx="5" fill="#7C8CFF" />
-            <rect x="31" y="8" width="10" height="32" rx="5" fill="#EAF0F9" />
+        <svg viewBox="0 0 48 48" fill="none" aria-hidden="true" {...props}>
+            <rect width="48" height="48" rx="12" fill="#0f172a" />
+            <path
+                d="M8 26h8l5-13 6 22 4-12h9"
+                stroke="#83e6ff"
+                strokeWidth="3.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+            <circle cx="40" cy="23" r="2.6" fill="#f8fafc" />
         </svg>
     );
 }

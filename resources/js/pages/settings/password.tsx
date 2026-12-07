@@ -4,7 +4,6 @@ import { useRef } from 'react';
 import PasswordController from '@/actions/App/Http/Controllers/Settings/PasswordController';
 import InputError from '@/components/input-error';
 import { PageCard } from '@/components/monitoring/page-card';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import MonitoringLayout from '@/layouts/monitoring-layout';
@@ -13,7 +12,6 @@ import {
     surfaceInputClass,
     surfaceLabelClass,
     surfaceMutedTextClass,
-    surfacePrimaryButtonClass,
 } from '@/lib/realuptime-theme';
 
 export default function Password({
@@ -30,20 +28,18 @@ export default function Password({
 
             <SettingsLayout
                 title="Password"
-                description="Protect account access with a strong password and rotate credentials when needed."
+                description="Manage the password you use to sign in."
             >
-                <PageCard className="p-6 sm:p-7">
+                <PageCard className="max-w-3xl p-5 sm:p-7">
                     <div className="space-y-6">
                         <div>
-                            <h2 className="text-[20px] font-semibold tracking-[-0.04em] text-white">
+                            <h2 className="font-ui text-lg font-semibold text-foreground">
                                 {requiresCurrentPassword
                                     ? 'Update password'
                                     : 'Set password'}
                             </h2>
-                            <p className="mt-2 text-[14px] leading-6 text-[#8fa0bf]">
-                                Use a long, unique password so monitor
-                                configuration, email alerts, and status pages
-                                remain protected.
+                            <p className="mt-2 text-[14px] leading-6 text-muted-foreground">
+                                Choose a long, unique password for this account.
                             </p>
                         </div>
 
@@ -69,11 +65,9 @@ export default function Password({
                         >
                             {({ errors, processing, recentlySuccessful }) => (
                                 <>
-                                    <div
-                                        className={`grid gap-5 ${requiresCurrentPassword ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}
-                                    >
+                                    <div className="grid max-w-2xl gap-5 sm:grid-cols-2">
                                         {requiresCurrentPassword ? (
-                                            <div className="grid gap-2.5">
+                                            <div className="grid gap-2.5 sm:col-span-2">
                                                 <Label
                                                     htmlFor="current_password"
                                                     className={
@@ -86,6 +80,15 @@ export default function Password({
                                                     id="current_password"
                                                     ref={currentPasswordInput}
                                                     name="current_password"
+                                                    aria-invalid={
+                                                        !!errors.current_password
+                                                    }
+                                                    aria-describedby={
+                                                        errors.current_password
+                                                            ? 'current_password-error'
+                                                            : undefined
+                                                    }
+                                                    required
                                                     type="password"
                                                     className={
                                                         surfaceInputClass
@@ -94,6 +97,7 @@ export default function Password({
                                                     placeholder="Current password"
                                                 />
                                                 <InputError
+                                                    id="current_password-error"
                                                     message={
                                                         errors.current_password
                                                     }
@@ -112,12 +116,20 @@ export default function Password({
                                                 id="password"
                                                 ref={passwordInput}
                                                 name="password"
+                                                aria-invalid={!!errors.password}
+                                                aria-describedby={
+                                                    errors.password
+                                                        ? 'password-error'
+                                                        : undefined
+                                                }
+                                                required
                                                 type="password"
                                                 className={surfaceInputClass}
                                                 autoComplete="new-password"
                                                 placeholder="New password"
                                             />
                                             <InputError
+                                                id="password-error"
                                                 message={errors.password}
                                             />
                                         </div>
@@ -132,12 +144,22 @@ export default function Password({
                                             <Input
                                                 id="password_confirmation"
                                                 name="password_confirmation"
+                                                aria-invalid={
+                                                    !!errors.password_confirmation
+                                                }
+                                                aria-describedby={
+                                                    errors.password_confirmation
+                                                        ? 'password_confirmation-error'
+                                                        : undefined
+                                                }
+                                                required
                                                 type="password"
                                                 className={surfaceInputClass}
                                                 autoComplete="new-password"
                                                 placeholder="Confirm password"
                                             />
                                             <InputError
+                                                id="password_confirmation-error"
                                                 message={
                                                     errors.password_confirmation
                                                 }
@@ -146,15 +168,14 @@ export default function Password({
                                     </div>
 
                                     <div className="flex flex-wrap items-center gap-3">
-                                        <Button
+                                        <button
+                                            type="submit"
                                             disabled={processing}
                                             data-test="update-password-button"
-                                            className={
-                                                surfacePrimaryButtonClass
-                                            }
+                                            className="workspace-primary-action"
                                         >
                                             Save password
-                                        </Button>
+                                        </button>
 
                                         <Transition
                                             show={recentlySuccessful}

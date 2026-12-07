@@ -1,46 +1,68 @@
-import { ChevronDown, ChevronUp, Pause } from 'lucide-react';
+import { ArrowDown, ArrowUp, CircleHelp, Pause } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-const config = {
+const states = {
     up: {
-        icon: ChevronUp,
-        dot: 'bg-[#57c7c2]',
-        text: 'text-[#57c7c2]',
-        fill: 'bg-[#57c7c2]',
+        icon: ArrowUp,
+        tone: 'bg-positive/12 text-positive',
+        dot: 'bg-positive',
     },
     down: {
-        icon: ChevronDown,
-        dot: 'bg-[#ff7a72]',
-        text: 'text-[#ff7a72]',
-        fill: 'bg-[#ff7a72]',
+        icon: ArrowDown,
+        tone: 'bg-negative/12 text-negative',
+        dot: 'bg-negative',
     },
     paused: {
         icon: Pause,
-        dot: 'bg-[#7f899d]',
-        text: 'text-[#7f899d]',
-        fill: 'bg-[#7f899d]',
+        tone: 'bg-muted text-muted-foreground',
+        dot: 'bg-muted-foreground',
     },
-} as const;
-
-export function StatusChip({ status, large = false }: { status: string; large?: boolean }) {
-    const variant = config[status as keyof typeof config] ?? config.paused;
-    const Icon = variant.icon;
-
+    unknown: {
+        icon: CircleHelp,
+        tone: 'bg-muted text-muted-foreground',
+        dot: 'bg-muted-foreground',
+    },
+};
+function getState(status: string) {
+    return Object.hasOwn(states, status)
+        ? states[status as keyof typeof states]
+        : states.unknown;
+}
+export function StatusChip({
+    status,
+    large = false,
+}: {
+    status: string;
+    large?: boolean;
+}) {
+    const { icon: Icon, tone } = getState(status);
     return (
         <span
+            role="img"
+            aria-label={`Status: ${status}`}
             className={cn(
-                'inline-flex items-center justify-center rounded-full',
-                variant.fill,
-                large ? 'size-10' : 'size-7',
+                'inline-flex shrink-0 items-center justify-center rounded-xl',
+                tone,
+                large ? 'size-11' : 'size-8',
             )}
         >
-            <Icon className={cn('text-[#091119]', large ? 'size-[16px]' : 'size-[12px]')} strokeWidth={2.8} />
+            <Icon
+                aria-hidden="true"
+                className={large ? 'size-5' : 'size-4'}
+                strokeWidth={2.4}
+            />
         </span>
     );
 }
-
 export function StatusDot({ status }: { status: string }) {
-    const variant = config[status as keyof typeof config] ?? config.paused;
-
-    return <span className={cn('inline-flex size-[7px] rounded-full', variant.dot)} />;
+    return (
+        <span
+            role="img"
+            aria-label={`Status: ${status}`}
+            className={cn(
+                'inline-flex size-2 shrink-0 rounded-full',
+                getState(status).dot,
+            )}
+        />
+    );
 }

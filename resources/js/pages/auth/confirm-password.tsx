@@ -7,7 +7,6 @@ import { Spinner } from '@/components/ui/spinner';
 import AuthLayout from '@/layouts/auth-layout';
 import {
     surfaceInputClass,
-    surfaceInfoClass,
     surfaceLabelClass,
     surfacePrimaryButtonClass,
 } from '@/lib/realuptime-theme';
@@ -17,32 +16,41 @@ export default function ConfirmPassword() {
     return (
         <AuthLayout
             title="Confirm your password"
-            description="This workspace contains protected account actions. Re-enter your password to continue."
+            description="Enter your password to confirm this account action."
         >
             <Head title="Confirm password" />
 
             <div className="space-y-6">
-                <div className={surfaceInfoClass}>
-                    This confirmation step protects security-sensitive account settings and destructive actions.
-                </div>
-
                 <Form {...store.form()} resetOnSuccess={['password']}>
                     {({ processing, errors }) => (
                         <div className="space-y-6">
                             <div className="grid gap-2.5">
-                                <Label htmlFor="password" className={surfaceLabelClass}>
+                                <Label
+                                    htmlFor="password"
+                                    className={surfaceLabelClass}
+                                >
                                     Password
                                 </Label>
                                 <Input
                                     id="password"
                                     type="password"
                                     name="password"
+                                    required
+                                    aria-invalid={!!errors.password}
+                                    aria-describedby={
+                                        errors.password
+                                            ? 'password-error'
+                                            : undefined
+                                    }
                                     placeholder="Password"
                                     autoComplete="current-password"
                                     autoFocus
                                     className={surfaceInputClass}
                                 />
-                                <InputError message={errors.password} />
+                                <InputError
+                                    id="password-error"
+                                    message={errors.password}
+                                />
                             </div>
 
                             <Button

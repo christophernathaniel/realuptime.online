@@ -60,6 +60,57 @@ it('renders affected capabilities on the incident detail page', function () {
             ->where('incident.capabilities.0.name', 'Checkout'));
 });
 
+it('filters workspace incidents before pagination and retains zero-duration recoveries', function () {
+    $owner = User::factory()->premium()->create();
+    $other = User::factory()->create();
+    foreach ([$owner, $other] as $user) {
+        $monitor = Monitor::query()->create([
+            'user_id' => $user->id,
+            'name' => 'API',
+            'type' => Monitor::TYPE_HTTP,
+            'status' => Monitor::STATUS_UP,
+            'target' => 'https://example.com',
+            'interval_seconds' => 60,
+            'timeout_seconds' => 10,
+            'region' => 'North America',
+        ]);
+        $monitor->incidents()->create([
+            'started_at' => now()->subDays(10),
+            'resolved_at' => now()->subDays(10),
+            'duration_seconds' => 0,
+            'type' => Incident::TYPE_DOWNTIME,
+            'severity' => Incident::SEVERITY_MAJOR,
+            'reason' => 'Recovered immediately',
+        ]);
+        if ($user->is($owner)) {
+            foreach (range(1, 13) as $minute) {
+                $monitor->incidents()->create([
+                    'started_at' => now()->subMinutes($minute),
+                    'type' => Incident::TYPE_DOWNTIME,
+                    'severity' => Incident::SEVERITY_MAJOR,
+                    'reason' => 'Connection failed',
+                ]);
+            }
+        }
+    }
+
+    $this->actingAs($owner)->get('/incidents?status=resolved')
+        ->assertOk()->assertInertia(fn ($page) => $page
+            ->where('statusFilter', 'resolved')
+            ->where('incidents.total', 1)
+            ->where('incidents.data.0.duration', '0 sec')
+            ->where('incidents.data.0.status', 'Resolved')
+            ->where('summary.open', 13)
+            ->where('summary.resolved', 1));
+
+    $this->get('/incidents?status=open&page=2')->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('statusFilter', 'open')
+            ->has('incidents.data', 1)
+            ->where('incidents.total', 13)
+            ->where('incidents.data.0.status', 'Open'));
+});
+
 it('escalates downtime incidents to critical after the configured threshold', function () {
     Notification::fake();
     Http::fake([

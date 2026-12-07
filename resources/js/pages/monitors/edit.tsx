@@ -1,8 +1,19 @@
-import { Head, Link, useForm } from '@inertiajs/react';
-import { ChevronLeft, Save } from 'lucide-react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import {
+    Activity,
+    Bell,
+    Clock3,
+    Globe,
+    Network,
+    RadioTower,
+    Save,
+    Settings2,
+    SlidersHorizontal,
+} from 'lucide-react';
 import type { ComponentProps } from 'react';
-import { useEffect, useMemo } from 'react';
+import { useState } from 'react';
 import { PageCard } from '@/components/monitoring/page-card';
+import { WorkspacePageHeader } from '@/components/monitoring/workspace-page-header';
 import MonitoringLayout from '@/layouts/monitoring-layout';
 import { cn } from '@/lib/utils';
 import type {
@@ -20,8 +31,21 @@ type MonitorEditProps = {
     membership: MonitorFormMembership;
 };
 
-function FieldLabel({ children }: { children: string }) {
-    return <label className="text-[15px] font-medium uppercase tracking-[0.14em] text-[#d7dfea]">{children}</label>;
+function FieldLabel({
+    htmlFor,
+    children,
+}: {
+    htmlFor: string;
+    children: string;
+}) {
+    return (
+        <label
+            htmlFor={htmlFor}
+            className="block text-sm font-semibold text-foreground"
+        >
+            {children}
+        </label>
+    );
 }
 
 function formatInterval(seconds: number) {
@@ -30,17 +54,19 @@ function formatInterval(seconds: number) {
     }
 
     if (seconds < 3600) {
-        return `${Math.round(seconds / 60)} minutes`;
+        const minutes = Math.round(seconds / 60);
+        return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
     }
 
-    return `${Math.round(seconds / 3600)} hours`;
+    const hours = Math.round(seconds / 3600);
+    return `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
 }
 
 function Input({ className, ...props }: ComponentProps<'input'>) {
     return (
         <input
             className={cn(
-                'h-12 w-full rounded-[16px] border border-[#2b3544] bg-[#121821] px-4 text-base text-white outline-none placeholder:text-[#70809a] focus:border-[#57c7c2]',
+                'h-10 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
                 className,
             )}
             {...props}
@@ -52,7 +78,7 @@ function Textarea({ className, ...props }: ComponentProps<'textarea'>) {
     return (
         <textarea
             className={cn(
-                'min-h-[110px] w-full rounded-[16px] border border-[#2b3544] bg-[#121821] px-4 py-3 text-base text-white outline-none placeholder:text-[#70809a] focus:border-[#57c7c2]',
+                'min-h-[110px] w-full rounded-xl border border-border bg-background px-3 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
                 className,
             )}
             {...props}
@@ -64,7 +90,7 @@ function Select({ className, ...props }: ComponentProps<'select'>) {
     return (
         <select
             className={cn(
-                'h-12 w-full rounded-[16px] border border-[#2b3544] bg-[#121821] px-4 text-base text-white outline-none focus:border-[#57c7c2]',
+                'h-10 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:border-brand-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
                 className,
             )}
             {...props}
@@ -72,510 +98,1083 @@ function Select({ className, ...props }: ComponentProps<'select'>) {
     );
 }
 
-export default function MonitorEdit({ mode, monitor, contacts, options, membership }: MonitorEditProps) {
-    const form = useForm<MonitorFormData>(monitor);
-    const minimumAllowedInterval = options.intervals[0] ?? form.data.interval_seconds;
-    const intervalIndex = Math.max(0, options.intervals.findIndex((value) => value === form.data.interval_seconds));
+export default function MonitorEdit({
+    mode,
+    monitor,
+    contacts,
+    options,
+    membership,
+}: MonitorEditProps) {
+    const requestedType = new URL(
+        usePage().url,
+        'http://localhost',
+    ).searchParams.get('type');
+    const preset = options.types.find(
+        (option) => option.value === requestedType,
+    );
+    const initialType =
+        mode === 'create' && preset ? preset.value : monitor.type;
+    const form = useForm<MonitorFormData>({
+        ...monitor,
+        type: initialType,
+        target:
+            mode === 'create' && monitor.target === 'https://'
+                ? ''
+                : monitor.target,
+    });
+    const [section, setSection] = useState('Setup');
+    const availableIntervals = Array.from(
+        new Set([...options.intervals, form.data.interval_seconds]),
+    ).sort((a, b) => a - b);
     const selectedContactsCount = form.data.contact_ids.length;
-    const reachedContactLimit = selectedContactsCount >= options.guardrails.maxContactsPerMonitor;
-    const title = mode === 'create' ? 'Create check' : `Edit ${monitor.name}`;
+    const reachedContactLimit =
+        selectedContactsCount >= options.guardrails.maxContactsPerMonitor;
+    const title = mode === 'create' ? 'New monitor' : `Edit ${monitor.name}`;
     const customizationLocked = !membership.advancedFeaturesUnlocked;
     const isHttp = form.data.type === 'http';
     const isPing = form.data.type === 'ping';
     const isPort = form.data.type === 'port';
     const supportsLatencyAlerts = isHttp || isPing || isPort;
-    const subscriptionRequiredToCreate = mode === 'create' && !membership.canCreate;
+    const subscriptionRequiredToCreate =
+        mode === 'create' && !membership.canCreate;
     const downtimeWebhookLocked = !membership.supportsDowntimeWebhooks;
-    const sectionLinks = customizationLocked
-        ? ['Check setup']
-        : ['Check setup', 'Notifications & access', 'Timing & alert policy'];
 
-    const monitorTypeDescription = useMemo(() => {
-        return options.types.find((type) => type.value === form.data.type)?.label ?? 'Monitor';
-    }, [form.data.type, options.types]);
-
-    useEffect(() => {
-        if (options.intervals.length > 0 && !options.intervals.includes(form.data.interval_seconds)) {
-            form.setData('interval_seconds', minimumAllowedInterval);
+    const sections = [
+        { name: 'Setup', icon: SlidersHorizontal },
+        ...(!customizationLocked
+            ? [
+                  { name: 'Check rules', icon: Settings2 },
+                  { name: 'Schedule', icon: Clock3 },
+                  { name: 'Alerts', icon: Bell },
+              ]
+            : []),
+    ];
+    function revealError(field: string) {
+        const key = field.split('.')[0];
+        let nextSection = 'Setup';
+        if (!customizationLocked && !['name', 'type', 'target'].includes(key)) {
+            nextSection = [
+                'interval_seconds',
+                'timeout_seconds',
+                'retry_limit',
+            ].includes(key)
+                ? 'Schedule'
+                : ['contact_ids', 'downtime_webhook_urls'].includes(key)
+                  ? 'Alerts'
+                  : 'Check rules';
         }
-    }, [form, form.data.interval_seconds, minimumAllowedInterval, options.intervals]);
-
+        setSection(nextSection);
+        requestAnimationFrame(() =>
+            document.getElementById(`check-${key}`)?.focus(),
+        );
+    }
+    const returnUrl =
+        mode === 'create' ? '/monitors' : `/monitors/${monitor.publicId}`;
+    const typeOptions = {
+        http: { icon: Globe, label: 'HTTP(S)', hint: 'Website or API' },
+        ping: { icon: RadioTower, label: 'Ping', hint: 'Host reachability' },
+        port: { icon: Network, label: 'Port', hint: 'TCP connection' },
+    };
+    const legacyType = !options.types.some(
+        (option) => option.value === form.data.type,
+    );
+    const typeLabel =
+        options.types.find((option) => option.value === form.data.type)
+            ?.label ?? form.data.type;
     return (
         <MonitoringLayout>
             <Head title={title} />
-            <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_250px]">
-                <section className="space-y-5">
-                    <Link
-                        href={mode === 'create' ? '/monitors' : `/monitors/${monitor.publicId}`}
-                        className="inline-flex items-center gap-3 rounded-[16px] border border-[#2b3544] bg-[#171d28] px-4 py-2.5 text-base text-[#d5def3]"
+            <div className="mx-auto max-w-[90rem] space-y-4 sm:space-y-5">
+                <WorkspacePageHeader
+                    title={title}
+                    back={{
+                        href: returnUrl,
+                        label: mode === 'create' ? 'Monitors' : monitor.name,
+                    }}
+                />
+                {legacyType && (
+                    <p className="rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning">
+                        This monitor uses the legacy {monitor.type} check.
+                        Select a supported monitor type in Setup to save
+                        changes.
+                    </p>
+                )}
+                {subscriptionRequiredToCreate && (
+                    <p
+                        role="status"
+                        className="rounded-xl border border-warning/25 bg-warning/10 p-4 text-sm text-warning"
                     >
-                        <ChevronLeft className="size-4" />
-                        {mode === 'create' ? 'Checks' : 'Check detail'}
-                    </Link>
-
-                    <div>
-                        <div className="text-[11px] font-semibold uppercase tracking-[0.26em] text-[#7f8b9b]">
-                            Configuration studio
-                        </div>
-                        <h1 className="text-[40px] font-semibold tracking-[-0.06em] text-white lg:text-[44px]">
-                            {title}
-                            <span className="text-[#7c8cff]">.</span>
-                        </h1>
-                        <div className="mt-2 text-[16px] text-[#9ca7b9] lg:text-[18px]">{monitorTypeDescription}</div>
-                    </div>
-
-                    <PageCard className="grid gap-4 rounded-[20px] p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
-                        <div>
-                            <div className="text-[12px] font-semibold uppercase tracking-[0.22em] text-[#7f8b9b]">Workspace plan</div>
-                            <div className="mt-2 text-[24px] font-semibold tracking-[-0.04em] text-white">
-                                {membership.planLabel}
-                                <span className="text-[#7c8cff]">.</span>
-                            </div>
-                            <div className="mt-2 text-[15px] text-[#9ca7b9]">
-                                {membership.currentMonitorCount} / {membership.monitorLimitLabel} monitors in use. Fastest interval {membership.minimumIntervalLabel}.
-                            </div>
-                            <div className="mt-2 text-[14px] text-[#9ca7b9]">
-                                {customizationLocked
-                                    ? membership.standardProfileLabel
-                                    : 'Custom check configuration and advanced workspace tooling are unlocked on this workspace.'}
-                            </div>
-                            {subscriptionRequiredToCreate ? (
-                                <div className="mt-3 rounded-[16px] border border-[#7c8cff]/18 bg-[#171c33] px-4 py-3 text-sm text-[#d3daff]">
-                                    This workspace has reached its check allowance. Upgrade the membership plan to add another check.
-                                </div>
-                            ) : null}
-                        </div>
-                        <div className="flex flex-col gap-2 text-left lg:text-right">
-                            <div className="text-sm text-[#9ca7b9]">{membership.priceLabel}</div>
-                            {membership.manageUrl ? (
-                                <Link
-                                    href={membership.manageUrl}
-                                    className="inline-flex h-11 items-center justify-center rounded-[14px] bg-[#7c8cff] px-4 text-sm font-medium text-white"
-                                >
-                                    {membership.planValue === 'free' ? 'Upgrade plan' : 'Manage plan'}
-                                </Link>
-                            ) : (
-                                <div className="text-sm text-[#9ca7b9]">Membership changes are managed by the workspace owner.</div>
-                            )}
-                        </div>
-                    </PageCard>
-
+                        Your workspace has reached its check allowance. Retire
+                        an existing check or upgrade the workspace to create
+                        another.
+                    </p>
+                )}
+                <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(14rem,0.78fr)]">
                     <form
-                        className="space-y-5"
+                        id="monitor-editor"
+                        className="min-w-0 space-y-4"
                         onSubmit={(event) => {
                             event.preventDefault();
-                            if (subscriptionRequiredToCreate) {
+                            if (
+                                subscriptionRequiredToCreate ||
+                                form.processing ||
+                                legacyType
+                            )
                                 return;
-                            }
-
-                            if (mode === 'create') {
-                                form.post('/monitors');
-                                return;
-                            }
-
-                            form.put(`/monitors/${monitor.publicId}`);
+                            const options = {
+                                onError: (errors: Record<string, string>) =>
+                                    revealError(
+                                        Object.keys(errors)[0] ?? 'name',
+                                    ),
+                            };
+                            if (mode === 'create')
+                                form.post('/monitors', options);
+                            else
+                                form.put(
+                                    `/monitors/${monitor.publicId}`,
+                                    options,
+                                );
                         }}
                     >
-                        <PageCard className="space-y-6 p-6">
-                            <div className="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
-                                <div className="space-y-3">
-                                    <FieldLabel>Check name</FieldLabel>
-                                    <Input
-                                        value={form.data.name}
-                                        onChange={(event) => form.setData('name', event.target.value)}
-                                        placeholder="Friendly check name"
-                                    />
-                                    {form.errors.name ? <div className="text-sm text-[#ff7f86]">{form.errors.name}</div> : null}
-                                </div>
-                                <div className="space-y-3">
-                                    <FieldLabel>Check type</FieldLabel>
-                                    <Select value={form.data.type} onChange={(event) => form.setData('type', event.target.value)}>
-                                        {options.types.map((type) => (
-                                            <option key={type.value} value={type.value}>
-                                                {type.label}
-                                            </option>
-                                        ))}
-                                    </Select>
-                                </div>
+                        {form.hasErrors && (
+                            <div
+                                role="alert"
+                                className="rounded-xl border border-negative/25 bg-negative/10 px-4 py-3 text-sm text-negative"
+                            >
+                                <p className="font-semibold">
+                                    Review these settings
+                                </p>
+                                <ul className="mt-1 list-disc pl-5">
+                                    {Object.entries(form.errors).map(
+                                        ([field, error]) => (
+                                            <li key={field}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        revealError(field)
+                                                    }
+                                                    className="text-left underline underline-offset-2"
+                                                >
+                                                    {error}
+                                                </button>
+                                            </li>
+                                        ),
+                                    )}
+                                </ul>
                             </div>
-
-                            <div className="space-y-3">
-                                <FieldLabel>{isPing ? 'Hostname or IP to monitor' : isPort ? 'Host and port' : 'URL or domain to monitor'}</FieldLabel>
-                                <Input
-                                    value={form.data.target}
-                                    onChange={(event) => form.setData('target', event.target.value)}
-                                    placeholder={isPort ? 'db.example.com:5432' : 'https://example.com'}
-                                />
-                                {form.errors.target ? <div className="text-sm text-[#ff7f86]">{form.errors.target}</div> : null}
-                            </div>
-
-                            {customizationLocked ? (
-                                <div className="rounded-[18px] border border-[#2b3544] bg-[#171d28] px-4 py-4 text-sm text-[#9ca7b9]">
-                                    Free workspaces use fixed defaults automatically. Upgrade to Premium or Ultra to choose regions, request rules, alert thresholds, recipients, and webhooks.
-                                </div>
-                            ) : (
-                                <>
-                                    <div className="grid gap-5 lg:grid-cols-2">
-                                        <div className="space-y-3">
-                                            <FieldLabel>Region</FieldLabel>
-                                            <Select value={form.data.region} onChange={(event) => form.setData('region', event.target.value)}>
-                                                {options.regions.map((region) => (
-                                                    <option key={region} value={region}>
-                                                        {region}
-                                                    </option>
-                                                ))}
-                                            </Select>
-                                        </div>
-                                        <div className="space-y-3">
-                                            <FieldLabel>Capability labels</FieldLabel>
-                                            <Textarea
-                                                value={form.data.capability_names}
-                                                onChange={(event) => form.setData('capability_names', event.target.value)}
-                                                placeholder={'Sign in\nCheckout\nWebhook delivery'}
-                                                className="min-h-[120px]"
+                        )}
+                        <PageCard className="overflow-clip">
+                            {sections.length > 1 && (
+                                <nav
+                                    aria-label="Monitor settings"
+                                    className="flex max-w-full gap-4 overflow-x-auto border-b border-border px-4 sm:gap-6 sm:px-6"
+                                >
+                                    {sections.map(({ name, icon: Icon }) => (
+                                        <button
+                                            key={name}
+                                            type="button"
+                                            aria-pressed={section === name}
+                                            onClick={() => setSection(name)}
+                                            className={cn(
+                                                'flex min-h-12 shrink-0 items-center gap-1.5 border-b-2 text-sm font-semibold',
+                                                section === name
+                                                    ? 'border-foreground text-foreground'
+                                                    : 'border-transparent text-muted-foreground hover:text-foreground',
+                                            )}
+                                        >
+                                            <Icon
+                                                aria-hidden
+                                                className="hidden size-4 sm:block"
                                             />
-                                            <div className="text-sm text-[#9ca7b9]">
-                                                Group checks into customer-facing capabilities. Use one label per line or a comma-separated list.
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {options.existingCapabilities.length > 0 ? (
-                                        <div className="space-y-3">
-                                            <FieldLabel>Existing capabilities</FieldLabel>
-                                            <div className="flex flex-wrap gap-2">
-                                                {options.existingCapabilities.map((capability) => (
-                                                    <button
-                                                        key={capability}
-                                                        type="button"
-                                                        className="rounded-full border border-[#2b3544] bg-[#171d28] px-3 py-1.5 text-sm text-[#dce6fb]"
-                                                        onClick={() => {
-                                                            const current = form.data.capability_names
-                                                                .split(/\r\n|\r|\n|,/)
-                                                                .map((value) => value.trim())
-                                                                .filter(Boolean);
-
-                                                            if (current.includes(capability)) {
-                                                                return;
-                                                            }
-
-                                                            form.setData(
-                                                                'capability_names',
-                                                                [...current, capability].join('\n'),
-                                                            );
-                                                        }}
-                                                    >
-                                                        {capability}
-                                                    </button>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    ) : null}
-
-                                    <div className="grid gap-5 lg:grid-cols-2">
-                                        <div className="space-y-3">
-                                            <FieldLabel>Retries before incident</FieldLabel>
-                                            <Input
-                                                type="number"
-                                                min={0}
-                                                max={options.guardrails.maxRetryLimit}
-                                                value={form.data.retry_limit}
-                                                onChange={(event) => form.setData('retry_limit', Number(event.target.value))}
-                                            />
-                                            <div className="text-sm text-[#9ca7b9]">
-                                                Keep retry fan-out tight. Up to {options.guardrails.maxRetryLimit} retries per check.
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {isHttp ? (
-                                        <div className="grid gap-5 lg:grid-cols-2">
-                                            <div className="space-y-3">
-                                                <FieldLabel>Request method</FieldLabel>
-                                                <Select value={form.data.request_method} onChange={(event) => form.setData('request_method', event.target.value)}>
-                                                    {options.methods.map((method) => (
-                                                        <option key={method} value={method}>
-                                                            {method}
-                                                        </option>
-                                                    ))}
-                                                </Select>
-                                            </div>
-                                            <div className="space-y-3">
-                                                <FieldLabel>Accepted HTTP statuses</FieldLabel>
-                                                <Input
-                                                    value={form.data.accepted_http_statuses}
-                                                    onChange={(event) => form.setData('accepted_http_statuses', event.target.value)}
-                                                    placeholder="200-299,301,302"
-                                                />
-                                                <div className="text-sm text-[#9ca7b9]">
-                                                    Use comma-separated status codes or ranges. Example: 200-299,301,302.
-                                                </div>
-                                            </div>
-                                        </div>
-                                    ) : null}
-
-                                    {supportsLatencyAlerts ? (
-                                        <div className="grid gap-5 lg:grid-cols-2">
-                                            <div className="space-y-3">
-                                                <FieldLabel>Performance warning threshold (ms)</FieldLabel>
-                                                <Input
-                                                    type="number"
-                                                    min={1}
-                                                    value={form.data.latency_threshold_ms}
-                                                    onChange={(event) => form.setData('latency_threshold_ms', Number(event.target.value))}
-                                                />
-                                            </div>
-                                            <div className="space-y-3">
-                                                <FieldLabel>Slow checks before incident</FieldLabel>
-                                                <Input
-                                                    type="number"
-                                                    min={1}
-                                                    max={10}
-                                                    value={form.data.degraded_consecutive_checks}
-                                                    onChange={(event) => form.setData('degraded_consecutive_checks', Number(event.target.value))}
-                                                />
-                                            </div>
-                                        </div>
-                                    ) : null}
-
-                                    <div className="space-y-3">
-                                        <FieldLabel>Critical downtime alert after (minutes)</FieldLabel>
-                                        <Input
-                                            type="number"
-                                            min={1}
-                                            value={form.data.critical_alert_after_minutes}
-                                            onChange={(event) => form.setData('critical_alert_after_minutes', Number(event.target.value))}
-                                        />
-                                    </div>
-
-                                    {isHttp ? (
-                                        <>
-                                            <div className="grid gap-5 lg:grid-cols-2">
-                                                <div className="space-y-3">
-                                                    <FieldLabel>Authentication username</FieldLabel>
-                                                    <Input
-                                                        value={form.data.auth_username}
-                                                        onChange={(event) => form.setData('auth_username', event.target.value)}
-                                                        placeholder="Optional"
-                                                    />
-                                                </div>
-                                                <div className="space-y-3">
-                                                    <FieldLabel>Authentication password</FieldLabel>
-                                                    <Input
-                                                        type="password"
-                                                        value={form.data.auth_password}
-                                                        onChange={(event) => form.setData('auth_password', event.target.value)}
-                                                        placeholder="Optional"
-                                                    />
-                                                </div>
-                                            </div>
-
-                                            <label className="inline-flex items-center gap-3 text-[18px] text-[#d5def3]">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={form.data.follow_redirects}
-                                                    onChange={(event) => form.setData('follow_redirects', event.target.checked)}
-                                                    className="size-5 rounded border-[#2b3544] bg-[#121821] text-[#7c8cff]"
-                                                />
-                                                Follow redirects
-                                            </label>
-
-                                            <div className="space-y-3">
-                                                <FieldLabel>Custom headers (JSON)</FieldLabel>
-                                                <Textarea
-                                                    value={form.data.custom_headers}
-                                                    onChange={(event) => form.setData('custom_headers', event.target.value)}
-                                                    placeholder={'{\n  "X-Env": "production"\n}'}
-                                                />
-                                                <div className="text-sm text-[#9ca7b9]">
-                                                    Up to {options.guardrails.maxCustomHeaderCount} headers. Values are capped at {options.guardrails.maxCustomHeaderValueLength} characters each.
-                                                </div>
-                                                {form.errors.custom_headers ? <div className="text-sm text-[#ff7f86]">{form.errors.custom_headers}</div> : null}
-                                            </div>
-                                        </>
-                                    ) : null}
-                                </>
+                                            {name}
+                                        </button>
+                                    ))}
+                                </nav>
                             )}
-                        </PageCard>
-
-                        {!customizationLocked ? (
-                            <PageCard className="space-y-6 p-6">
-                                <div>
-                                    <div className="text-[26px] font-semibold tracking-[-0.05em] text-white lg:text-[28px]">How will we notify you?</div>
-                                    <div className="mt-2 text-[15px] text-[#9ca7b9] lg:text-[16px]">
-                                        Email is the only alert channel in this build. Select up to {options.guardrails.maxContactsPerMonitor} contacts that should receive downtime and recovery emails.
-                                    </div>
-                                </div>
-
-                                <div className="grid gap-4 lg:grid-cols-2">
-                                    {contacts.map((contact) => {
-                                        const checked = form.data.contact_ids.includes(contact.id);
-                                        const disableUncheckedContact = !checked && reachedContactLimit;
-
-                                        return (
-                                            <label
-                                                key={contact.id}
-                                                className={cn(
-                                                    'flex items-start gap-4 rounded-[20px] border border-[#2b3544] bg-[#171d28] px-4 py-4 text-left',
-                                                    disableUncheckedContact && 'opacity-50',
-                                                )}
-                                            >
-                                                <input
-                                                    type="checkbox"
-                                                    checked={checked}
-                                                    disabled={disableUncheckedContact}
-                                                    onChange={(event) => {
-                                                        form.setData(
-                                                            'contact_ids',
-                                                            event.target.checked
-                                                                ? [...form.data.contact_ids, contact.id]
-                                                                : form.data.contact_ids.filter((id) => id !== contact.id),
-                                                        );
-                                                    }}
-                                                    className="mt-1 size-5 rounded border-[#2b3544] bg-[#121821] text-[#7c8cff]"
-                                                />
-                                                <div>
-                                                    <div className="text-[17px] font-medium text-white">{contact.name}</div>
-                                                    <div className="text-[15px] text-[#9ca7b9]">{contact.email}</div>
-                                                </div>
-                                            </label>
-                                        );
-                                    })}
-                                </div>
-                                <div className="text-sm text-[#9ca7b9]">
-                                    {selectedContactsCount} of {options.guardrails.maxContactsPerMonitor} contacts selected for this check.
-                                </div>
-                            </PageCard>
-                        ) : null}
-
-                        {!customizationLocked ? (
-                            <PageCard className="space-y-6 p-6">
-                                <div>
-                                    <div className="text-[26px] font-semibold tracking-[-0.05em] text-white lg:text-[28px]">Downtime webhooks</div>
-                                    <div className="mt-2 text-[15px] text-[#9ca7b9] lg:text-[16px]">
-                                        Add one URL per line to receive a JSON POST when this check goes down. Keep fan-out tight to avoid delivery storms.
-                                    </div>
-                                </div>
-
-                                <div className="space-y-3">
-                                    <FieldLabel>Webhook URLs</FieldLabel>
-                                    <Textarea
-                                        value={form.data.downtime_webhook_urls}
-                                        onChange={(event) => form.setData('downtime_webhook_urls', event.target.value)}
-                                        placeholder={'https://hooks.example.com/realuptime\nhttps://ops.example.com/incidents'}
-                                        disabled={downtimeWebhookLocked}
-                                        className={cn(downtimeWebhookLocked && 'cursor-not-allowed opacity-60')}
-                                    />
-                                    <div className="text-sm text-[#9ca7b9]">
-                                        RealUptime sends a `monitor.down` payload with the check, incident, and workspace context. Up to {options.guardrails.maxDowntimeWebhookUrls} endpoints per check.
-                                    </div>
-                                    {form.errors.downtime_webhook_urls ? (
-                                        <div className="text-sm text-[#ff7f86]">{form.errors.downtime_webhook_urls}</div>
-                                    ) : null}
-                                </div>
-
-                                {downtimeWebhookLocked ? (
-                                    <div className="rounded-[18px] border border-[#7c8cff]/18 bg-[#171c33] px-4 py-3.5">
-                                        <div className="text-[16px] font-medium text-[#ffe1a5]">Paid feature</div>
-                                        <div className="mt-2 text-sm text-[#d7bb7c]">Downtime webhook delivery requires a paid workspace.</div>
-                                        {membership.manageUrl ? (
-                                            <Link
-                                                href={membership.manageUrl}
-                                                className="mt-4 inline-flex h-11 items-center justify-center rounded-[14px] bg-[#7c8cff] px-4 text-sm font-medium text-white"
-                                            >
-                                                Upgrade workspace
-                                            </Link>
+                            {section === 'Setup' && (
+                                <section className="space-y-5 p-4 sm:p-6">
+                                    <h2 className="text-xl font-semibold tracking-tight">
+                                        Monitor setup
+                                    </h2>
+                                    <fieldset id="check-type" tabIndex={-1}>
+                                        <legend className="mb-2 text-sm font-semibold">
+                                            Monitor type
+                                        </legend>
+                                        <div className="grid gap-2 sm:grid-cols-3">
+                                            {options.types.map((option) => {
+                                                const {
+                                                    label,
+                                                    hint,
+                                                    icon: Icon,
+                                                } = typeOptions[
+                                                    option.value as keyof typeof typeOptions
+                                                ] ?? {
+                                                    label: option.label,
+                                                    hint: '',
+                                                    icon: Activity,
+                                                };
+                                                const selected =
+                                                    option.value ===
+                                                    form.data.type;
+                                                return (
+                                                    <label
+                                                        key={option.value}
+                                                        className={cn(
+                                                            'relative flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-3 focus-within:outline-2 focus-within:outline-ring',
+                                                            selected
+                                                                ? 'border-brand-ink bg-accent'
+                                                                : 'border-border hover:bg-muted',
+                                                        )}
+                                                    >
+                                                        <input
+                                                            type="radio"
+                                                            name="monitor-type"
+                                                            value={option.value}
+                                                            checked={selected}
+                                                            onChange={() =>
+                                                                form.setData(
+                                                                    'type',
+                                                                    option.value,
+                                                                )
+                                                            }
+                                                            className="sr-only"
+                                                        />
+                                                        <Icon
+                                                            aria-hidden
+                                                            className="size-5 shrink-0 text-brand-ink"
+                                                        />
+                                                        <span>
+                                                            <span className="block text-sm font-semibold">
+                                                                {label}
+                                                            </span>
+                                                            <span className="text-xs text-muted-foreground">
+                                                                {hint}
+                                                            </span>
+                                                        </span>
+                                                    </label>
+                                                );
+                                            })}
+                                        </div>
+                                    </fieldset>
+                                    <div className="space-y-2">
+                                        <FieldLabel htmlFor="check-name">
+                                            Monitor name
+                                        </FieldLabel>
+                                        <Input
+                                            id="check-name"
+                                            autoComplete="off"
+                                            maxLength={255}
+                                            aria-invalid={Boolean(
+                                                form.errors.name,
+                                            )}
+                                            value={form.data.name}
+                                            onChange={(event) =>
+                                                form.setData(
+                                                    'name',
+                                                    event.target.value,
+                                                )
+                                            }
+                                            placeholder="e.g. Production API"
+                                        />
+                                        {form.errors.name ? (
+                                            <div className="text-sm text-negative">
+                                                {form.errors.name}
+                                            </div>
                                         ) : null}
                                     </div>
-                                ) : null}
-                            </PageCard>
-                        ) : null}
 
-                        {!customizationLocked ? (
-                            <PageCard className="space-y-6 p-6">
-                                <div>
-                                    <div className="text-[26px] font-semibold tracking-[-0.05em] text-white lg:text-[28px]">Check cadence</div>
-                                    <div className="mt-2 text-[15px] text-[#9ca7b9] lg:text-[16px]">
-                                        This check will run every {formatInterval(form.data.interval_seconds)}.
-                                    </div>
-                                </div>
-
-                                <div className="space-y-5">
-                                    <input
-                                        type="range"
-                                        min={0}
-                                        max={options.intervals.length - 1}
-                                        step={1}
-                                        value={intervalIndex}
-                                        onChange={(event) => form.setData('interval_seconds', options.intervals[Number(event.target.value)] ?? 300)}
-                                        className="h-3 w-full accent-[#7c8cff]"
-                                    />
-                                    <div className="flex justify-between text-[14px] text-[#8190ad]">
-                                        {options.intervals.map((interval) => (
-                                            <span key={interval}>
-                                                {interval < 60
-                                                    ? `${interval}s`
-                                                    : interval < 3600
-                                                      ? `${Math.round(interval / 60)}m`
-                                                      : `${Math.round(interval / 3600)}h`}
-                                            </span>
-                                        ))}
-                                    </div>
-                                </div>
-
-                                <div className="grid gap-5 lg:grid-cols-2">
-                                    <div className="space-y-3">
-                                        <FieldLabel>Timeout (seconds)</FieldLabel>
+                                    <div className="space-y-2">
+                                        <FieldLabel htmlFor="check-target">
+                                            {isPing
+                                                ? 'Hostname or IP to monitor'
+                                                : isPort
+                                                  ? 'Host and port'
+                                                  : 'Website or API URL'}
+                                        </FieldLabel>
                                         <Input
-                                            type="number"
-                                            min={1}
-                                            max={options.guardrails.maxTimeoutSeconds}
-                                            value={form.data.timeout_seconds}
-                                            onChange={(event) => form.setData('timeout_seconds', Number(event.target.value))}
+                                            id="check-target"
+                                            autoCapitalize="none"
+                                            autoCorrect="off"
+                                            spellCheck={false}
+                                            aria-invalid={Boolean(
+                                                form.errors.target,
+                                            )}
+                                            value={form.data.target}
+                                            onChange={(event) =>
+                                                form.setData(
+                                                    'target',
+                                                    event.target.value,
+                                                )
+                                            }
+                                            placeholder={
+                                                isPort
+                                                    ? 'db.example.com:5432'
+                                                    : isPing
+                                                      ? 'host.example.com'
+                                                      : 'https://example.com'
+                                            }
                                         />
-                                        <div className="text-sm text-[#9ca7b9]">
-                                            Cap request hold time at {options.guardrails.maxTimeoutSeconds} seconds to keep worker pressure predictable.
+                                        {form.errors.target ? (
+                                            <div className="text-sm text-negative">
+                                                {form.errors.target}
+                                            </div>
+                                        ) : null}
+                                    </div>
+                                </section>
+                            )}
+                            {section === 'Check rules' &&
+                                !customizationLocked && (
+                                    <section className="space-y-5 p-4 sm:p-6">
+                                        <h2 className="text-xl font-semibold tracking-tight">
+                                            Check rules
+                                        </h2>{' '}
+                                        <div className="grid gap-5 lg:grid-cols-2">
+                                            <div className="space-y-2">
+                                                <FieldLabel htmlFor="check-region">
+                                                    Region
+                                                </FieldLabel>
+                                                <Select
+                                                    id="check-region"
+                                                    value={form.data.region}
+                                                    onChange={(event) =>
+                                                        form.setData(
+                                                            'region',
+                                                            event.target.value,
+                                                        )
+                                                    }
+                                                >
+                                                    {options.regions.map(
+                                                        (region) => (
+                                                            <option
+                                                                key={region}
+                                                                value={region}
+                                                            >
+                                                                {region}
+                                                            </option>
+                                                        ),
+                                                    )}
+                                                </Select>
+                                            </div>
+                                            <div className="space-y-2">
+                                                <FieldLabel htmlFor="check-capability_names">
+                                                    Capability labels
+                                                </FieldLabel>
+                                                <Textarea
+                                                    id="check-capability_names"
+                                                    value={
+                                                        form.data
+                                                            .capability_names
+                                                    }
+                                                    onChange={(event) =>
+                                                        form.setData(
+                                                            'capability_names',
+                                                            event.target.value,
+                                                        )
+                                                    }
+                                                    placeholder={
+                                                        'Sign in\nCheckout\nWebhook delivery'
+                                                    }
+                                                    className="min-h-[120px]"
+                                                />
+                                                <div className="text-sm text-muted-foreground">
+                                                    Group checks into
+                                                    customer-facing
+                                                    capabilities. Use one label
+                                                    per line or a
+                                                    comma-separated list.
+                                                </div>
+                                            </div>
+                                        </div>
+                                        {options.existingCapabilities.length >
+                                        0 ? (
+                                            <div className="space-y-2">
+                                                <p className="font-ui text-sm font-semibold text-foreground">
+                                                    Existing capabilities
+                                                </p>
+                                                <div className="flex flex-wrap gap-2">
+                                                    {options.existingCapabilities.map(
+                                                        (capability) => (
+                                                            <button
+                                                                key={capability}
+                                                                type="button"
+                                                                className="rounded-full border border-border bg-muted px-3 py-1.5 text-sm text-foreground"
+                                                                onClick={() => {
+                                                                    const current =
+                                                                        form.data.capability_names
+                                                                            .split(
+                                                                                /\r\n|\r|\n|,/,
+                                                                            )
+                                                                            .map(
+                                                                                (
+                                                                                    value,
+                                                                                ) =>
+                                                                                    value.trim(),
+                                                                            )
+                                                                            .filter(
+                                                                                Boolean,
+                                                                            );
+
+                                                                    if (
+                                                                        current.includes(
+                                                                            capability,
+                                                                        )
+                                                                    ) {
+                                                                        return;
+                                                                    }
+
+                                                                    form.setData(
+                                                                        'capability_names',
+                                                                        [
+                                                                            ...current,
+                                                                            capability,
+                                                                        ].join(
+                                                                            '\n',
+                                                                        ),
+                                                                    );
+                                                                }}
+                                                            >
+                                                                {capability}
+                                                            </button>
+                                                        ),
+                                                    )}
+                                                </div>
+                                            </div>
+                                        ) : null}
+                                        {isHttp ? (
+                                            <div className="grid gap-5 lg:grid-cols-2">
+                                                <div className="space-y-2">
+                                                    <FieldLabel htmlFor="check-request_method">
+                                                        Request method
+                                                    </FieldLabel>
+                                                    <Select
+                                                        id="check-request_method"
+                                                        value={
+                                                            form.data
+                                                                .request_method
+                                                        }
+                                                        onChange={(event) =>
+                                                            form.setData(
+                                                                'request_method',
+                                                                event.target
+                                                                    .value,
+                                                            )
+                                                        }
+                                                    >
+                                                        {options.methods.map(
+                                                            (method) => (
+                                                                <option
+                                                                    key={method}
+                                                                    value={
+                                                                        method
+                                                                    }
+                                                                >
+                                                                    {method}
+                                                                </option>
+                                                            ),
+                                                        )}
+                                                    </Select>
+                                                </div>
+                                                <div className="space-y-2">
+                                                    <FieldLabel htmlFor="check-accepted_http_statuses">
+                                                        Accepted HTTP statuses
+                                                    </FieldLabel>
+                                                    <Input
+                                                        id="check-accepted_http_statuses"
+                                                        value={
+                                                            form.data
+                                                                .accepted_http_statuses
+                                                        }
+                                                        onChange={(event) =>
+                                                            form.setData(
+                                                                'accepted_http_statuses',
+                                                                event.target
+                                                                    .value,
+                                                            )
+                                                        }
+                                                        placeholder="200-299,301,302"
+                                                    />
+                                                    <div className="text-sm text-muted-foreground">
+                                                        Use comma-separated
+                                                        status codes or ranges.
+                                                        Example:
+                                                        200-299,301,302.
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ) : null}
+                                        {supportsLatencyAlerts ? (
+                                            <div className="grid gap-5 lg:grid-cols-2">
+                                                <div className="space-y-2">
+                                                    <FieldLabel htmlFor="check-latency_threshold_ms">
+                                                        Performance warning
+                                                        threshold (ms)
+                                                    </FieldLabel>
+                                                    <Input
+                                                        id="check-latency_threshold_ms"
+                                                        type="number"
+                                                        min={1}
+                                                        value={
+                                                            form.data
+                                                                .latency_threshold_ms
+                                                        }
+                                                        onChange={(event) =>
+                                                            form.setData(
+                                                                'latency_threshold_ms',
+                                                                Number(
+                                                                    event.target
+                                                                        .value,
+                                                                ),
+                                                            )
+                                                        }
+                                                    />
+                                                </div>
+                                                <div className="space-y-2">
+                                                    <FieldLabel htmlFor="check-degraded_consecutive_checks">
+                                                        Slow checks before
+                                                        incident
+                                                    </FieldLabel>
+                                                    <Input
+                                                        id="check-degraded_consecutive_checks"
+                                                        type="number"
+                                                        min={1}
+                                                        max={10}
+                                                        value={
+                                                            form.data
+                                                                .degraded_consecutive_checks
+                                                        }
+                                                        onChange={(event) =>
+                                                            form.setData(
+                                                                'degraded_consecutive_checks',
+                                                                Number(
+                                                                    event.target
+                                                                        .value,
+                                                                ),
+                                                            )
+                                                        }
+                                                    />
+                                                </div>
+                                            </div>
+                                        ) : null}
+                                        <div className="space-y-2">
+                                            <FieldLabel htmlFor="check-critical_alert_after_minutes">
+                                                Critical downtime alert after
+                                                (minutes)
+                                            </FieldLabel>
+                                            <Input
+                                                id="check-critical_alert_after_minutes"
+                                                type="number"
+                                                min={1}
+                                                value={
+                                                    form.data
+                                                        .critical_alert_after_minutes
+                                                }
+                                                onChange={(event) =>
+                                                    form.setData(
+                                                        'critical_alert_after_minutes',
+                                                        Number(
+                                                            event.target.value,
+                                                        ),
+                                                    )
+                                                }
+                                            />
+                                        </div>
+                                        {isHttp ? (
+                                            <>
+                                                <div className="grid gap-5 lg:grid-cols-2">
+                                                    <div className="space-y-2">
+                                                        <FieldLabel htmlFor="check-auth_username">
+                                                            Authentication
+                                                            username
+                                                        </FieldLabel>
+                                                        <Input
+                                                            id="check-auth_username"
+                                                            value={
+                                                                form.data
+                                                                    .auth_username
+                                                            }
+                                                            onChange={(event) =>
+                                                                form.setData(
+                                                                    'auth_username',
+                                                                    event.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                            placeholder="Optional"
+                                                        />
+                                                    </div>
+                                                    <div className="space-y-2">
+                                                        <FieldLabel htmlFor="check-auth_password">
+                                                            Authentication
+                                                            password
+                                                        </FieldLabel>
+                                                        <Input
+                                                            id="check-auth_password"
+                                                            type="password"
+                                                            value={
+                                                                form.data
+                                                                    .auth_password
+                                                            }
+                                                            onChange={(event) =>
+                                                                form.setData(
+                                                                    'auth_password',
+                                                                    event.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                            placeholder="Optional"
+                                                        />
+                                                    </div>
+                                                </div>
+
+                                                <label className="inline-flex items-center gap-3 text-[18px] text-foreground">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={
+                                                            form.data
+                                                                .follow_redirects
+                                                        }
+                                                        onChange={(event) =>
+                                                            form.setData(
+                                                                'follow_redirects',
+                                                                event.target
+                                                                    .checked,
+                                                            )
+                                                        }
+                                                        className="size-5 rounded border-border bg-muted text-brand-ink"
+                                                    />
+                                                    Follow redirects
+                                                </label>
+
+                                                <div className="space-y-2">
+                                                    <FieldLabel htmlFor="check-custom_headers">
+                                                        Custom headers (JSON)
+                                                    </FieldLabel>
+                                                    <Textarea
+                                                        id="check-custom_headers"
+                                                        value={
+                                                            form.data
+                                                                .custom_headers
+                                                        }
+                                                        onChange={(event) =>
+                                                            form.setData(
+                                                                'custom_headers',
+                                                                event.target
+                                                                    .value,
+                                                            )
+                                                        }
+                                                        placeholder={
+                                                            '{\n  "X-Env": "production"\n}'
+                                                        }
+                                                    />
+                                                    <div className="text-sm text-muted-foreground">
+                                                        Up to{' '}
+                                                        {
+                                                            options.guardrails
+                                                                .maxCustomHeaderCount
+                                                        }{' '}
+                                                        headers. Values are
+                                                        capped at{' '}
+                                                        {
+                                                            options.guardrails
+                                                                .maxCustomHeaderValueLength
+                                                        }{' '}
+                                                        characters each.
+                                                    </div>
+                                                    {form.errors
+                                                        .custom_headers ? (
+                                                        <div className="text-sm text-negative">
+                                                            {
+                                                                form.errors
+                                                                    .custom_headers
+                                                            }
+                                                        </div>
+                                                    ) : null}
+                                                </div>
+                                            </>
+                                        ) : null}
+                                    </section>
+                                )}
+                            {section === 'Schedule' && !customizationLocked && (
+                                <section className="space-y-5 p-4 sm:p-6">
+                                    <h2 className="text-xl font-semibold tracking-tight">
+                                        Timing and retries
+                                    </h2>
+                                    <div className="space-y-2">
+                                        <FieldLabel htmlFor="check-interval_seconds">
+                                            Check interval
+                                        </FieldLabel>
+                                        <Select
+                                            id="check-interval_seconds"
+                                            value={form.data.interval_seconds}
+                                            onChange={(event) =>
+                                                form.setData(
+                                                    'interval_seconds',
+                                                    Number(event.target.value),
+                                                )
+                                            }
+                                        >
+                                            {availableIntervals.map((value) => (
+                                                <option
+                                                    key={value}
+                                                    value={value}
+                                                >
+                                                    {formatInterval(value)}
+                                                </option>
+                                            ))}
+                                        </Select>
+                                    </div>
+                                    <div className="grid gap-5 lg:grid-cols-2">
+                                        <div className="space-y-2">
+                                            <FieldLabel htmlFor="check-timeout_seconds">
+                                                Timeout (seconds)
+                                            </FieldLabel>
+                                            <Input
+                                                id="check-timeout_seconds"
+                                                type="number"
+                                                min={1}
+                                                max={
+                                                    options.guardrails
+                                                        .maxTimeoutSeconds
+                                                }
+                                                value={
+                                                    form.data.timeout_seconds
+                                                }
+                                                onChange={(event) =>
+                                                    form.setData(
+                                                        'timeout_seconds',
+                                                        Number(
+                                                            event.target.value,
+                                                        ),
+                                                    )
+                                                }
+                                            />
+                                            <div className="text-sm text-muted-foreground">
+                                                Maximum{' '}
+                                                {
+                                                    options.guardrails
+                                                        .maxTimeoutSeconds
+                                                }{' '}
+                                                seconds per request.
+                                            </div>
+                                        </div>
+                                        <div className="space-y-2">
+                                            <FieldLabel htmlFor="check-retry_limit">
+                                                Retries
+                                            </FieldLabel>
+                                            <Input
+                                                id="check-retry_limit"
+                                                type="number"
+                                                min={0}
+                                                max={
+                                                    options.guardrails
+                                                        .maxRetryLimit
+                                                }
+                                                value={form.data.retry_limit}
+                                                onChange={(event) =>
+                                                    form.setData(
+                                                        'retry_limit',
+                                                        Number(
+                                                            event.target.value,
+                                                        ),
+                                                    )
+                                                }
+                                            />
+                                            <div className="text-sm text-muted-foreground">
+                                                Up to{' '}
+                                                {
+                                                    options.guardrails
+                                                        .maxRetryLimit
+                                                }{' '}
+                                                retries before opening an
+                                                incident.
+                                            </div>
                                         </div>
                                     </div>
-                                    <div className="space-y-3">
-                                        <FieldLabel>Retries</FieldLabel>
-                                        <Input
-                                            type="number"
-                                            min={0}
-                                            max={options.guardrails.maxRetryLimit}
-                                            value={form.data.retry_limit}
-                                            onChange={(event) => form.setData('retry_limit', Number(event.target.value))}
-                                        />
-                                        <div className="text-sm text-[#9ca7b9]">
-                                            Retry bursts are capped at {options.guardrails.maxRetryLimit} to stop a single noisy check multiplying load.
+                                </section>
+                            )}
+                            {section === 'Alerts' && !customizationLocked && (
+                                <section className="space-y-6 p-4 sm:p-6">
+                                    <div className="space-y-4">
+                                        {' '}
+                                        <div>
+                                            <h2 className="text-xl font-semibold tracking-tight text-foreground">
+                                                Email notifications
+                                            </h2>
+                                            <div className="mt-2 text-sm text-muted-foreground">
+                                                Select up to{' '}
+                                                {
+                                                    options.guardrails
+                                                        .maxContactsPerMonitor
+                                                }{' '}
+                                                contacts that should receive
+                                                downtime and recovery emails.
+                                            </div>
                                         </div>
+                                        <div className="grid gap-4 lg:grid-cols-2">
+                                            {contacts.map((contact) => {
+                                                const checked =
+                                                    form.data.contact_ids.includes(
+                                                        contact.id,
+                                                    );
+                                                const disableUncheckedContact =
+                                                    !checked &&
+                                                    reachedContactLimit;
+
+                                                return (
+                                                    <label
+                                                        key={contact.id}
+                                                        className={cn(
+                                                            'flex items-start gap-4 rounded-2xl border border-border bg-muted px-4 py-4 text-left',
+                                                            disableUncheckedContact &&
+                                                                'opacity-50',
+                                                        )}
+                                                    >
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={checked}
+                                                            disabled={
+                                                                disableUncheckedContact
+                                                            }
+                                                            onChange={(
+                                                                event,
+                                                            ) => {
+                                                                form.setData(
+                                                                    'contact_ids',
+                                                                    event.target
+                                                                        .checked
+                                                                        ? [
+                                                                              ...form
+                                                                                  .data
+                                                                                  .contact_ids,
+                                                                              contact.id,
+                                                                          ]
+                                                                        : form.data.contact_ids.filter(
+                                                                              (
+                                                                                  id,
+                                                                              ) =>
+                                                                                  id !==
+                                                                                  contact.id,
+                                                                          ),
+                                                                );
+                                                            }}
+                                                            className="mt-1 size-5 rounded border-border bg-muted text-brand-ink"
+                                                        />
+                                                        <div>
+                                                            <div className="text-sm font-semibold text-foreground">
+                                                                {contact.name}
+                                                            </div>
+                                                            <div className="text-[15px] text-muted-foreground">
+                                                                {contact.email}
+                                                            </div>
+                                                        </div>
+                                                    </label>
+                                                );
+                                            })}
+                                        </div>
+                                        <div className="text-sm text-muted-foreground">
+                                            {selectedContactsCount} of{' '}
+                                            {
+                                                options.guardrails
+                                                    .maxContactsPerMonitor
+                                            }{' '}
+                                            contacts selected for this check.
+                                        </div>
+                                        {contacts.length === 0 && (
+                                            <p className="text-sm text-muted-foreground">
+                                                No contacts available.{' '}
+                                                <Link
+                                                    href="/integrations?view=contacts"
+                                                    className="font-semibold text-brand-ink hover:underline"
+                                                >
+                                                    Manage notification contacts
+                                                </Link>
+                                            </p>
+                                        )}
                                     </div>
-                                </div>
-                            </PageCard>
-                        ) : null}
-
-                        <div className="sticky bottom-3 z-20 flex justify-start">
-                            <button
-                                type="submit"
-                                disabled={form.processing || subscriptionRequiredToCreate}
-                                className="inline-flex items-center gap-3 rounded-[18px] bg-[#7c8cff] px-7 py-3.5 text-[19px] font-semibold tracking-[-0.04em] text-white transition hover:bg-[#95a3ff] disabled:cursor-not-allowed disabled:opacity-70 lg:text-[21px]"
-                            >
-                                <Save className="size-5" />
-                                {subscriptionRequiredToCreate ? 'Upgrade required' : 'Save changes'}
-                            </button>
-                        </div>
-                    </form>
-                </section>
-
-                <aside className="pt-24">
-                    <div className="space-y-6 text-[17px]">
-                        {sectionLinks.map((section, index) => (
-                            <div key={section} className={cn(index === 0 ? 'font-semibold text-[#7c8cff]' : 'text-[#9ca7b9]')}>
-                                {section}
+                                    <div className="space-y-4 border-t border-border pt-5">
+                                        {' '}
+                                        <div>
+                                            <h2 className="text-xl font-semibold tracking-tight text-foreground">
+                                                Downtime webhooks
+                                            </h2>
+                                            <div className="mt-2 text-sm text-muted-foreground">
+                                                Add one URL per line to receive
+                                                a JSON POST when this check goes
+                                                down.
+                                            </div>
+                                        </div>
+                                        <div className="space-y-2">
+                                            <FieldLabel htmlFor="check-downtime_webhook_urls">
+                                                Webhook URLs
+                                            </FieldLabel>
+                                            <Textarea
+                                                id="check-downtime_webhook_urls"
+                                                value={
+                                                    form.data
+                                                        .downtime_webhook_urls
+                                                }
+                                                onChange={(event) =>
+                                                    form.setData(
+                                                        'downtime_webhook_urls',
+                                                        event.target.value,
+                                                    )
+                                                }
+                                                placeholder={
+                                                    'https://hooks.example.com/realuptime\nhttps://ops.example.com/incidents'
+                                                }
+                                                disabled={downtimeWebhookLocked}
+                                                className={cn(
+                                                    downtimeWebhookLocked &&
+                                                        'cursor-not-allowed opacity-60',
+                                                )}
+                                            />
+                                            <div className="text-sm text-muted-foreground">
+                                                RealUptime sends a
+                                                `monitor.down` payload with the
+                                                check, incident, and workspace
+                                                context. Up to{' '}
+                                                {
+                                                    options.guardrails
+                                                        .maxDowntimeWebhookUrls
+                                                }{' '}
+                                                endpoints per check.
+                                            </div>
+                                            {form.errors
+                                                .downtime_webhook_urls ? (
+                                                <div className="text-sm text-negative">
+                                                    {
+                                                        form.errors
+                                                            .downtime_webhook_urls
+                                                    }
+                                                </div>
+                                            ) : null}
+                                        </div>
+                                        {downtimeWebhookLocked ? (
+                                            <div className="rounded-xl border border-brand-ink/18 bg-primary/15 px-4 py-3.5">
+                                                <div className="text-[16px] font-medium text-warning">
+                                                    Paid feature
+                                                </div>
+                                                <div className="mt-2 text-sm text-warning">
+                                                    Downtime webhook delivery
+                                                    requires a paid workspace.
+                                                </div>
+                                                {membership.manageUrl ? (
+                                                    <Link
+                                                        href={
+                                                            membership.manageUrl
+                                                        }
+                                                        className="mt-4 inline-flex h-11 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:brightness-95"
+                                                    >
+                                                        Upgrade workspace
+                                                    </Link>
+                                                ) : null}
+                                            </div>
+                                        ) : null}
+                                    </div>
+                                </section>
+                            )}
+                            <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-3 border-t border-border bg-card px-4 py-3 sm:px-6">
+                                <Link
+                                    className="inline-flex min-h-10 items-center rounded-full px-4 text-sm font-semibold hover:bg-muted"
+                                    href={returnUrl}
+                                >
+                                    Cancel
+                                </Link>
+                                <button
+                                    type="submit"
+                                    disabled={
+                                        form.processing ||
+                                        legacyType ||
+                                        subscriptionRequiredToCreate
+                                    }
+                                    className="workspace-primary-action"
+                                >
+                                    <Save aria-hidden className="size-4" />
+                                    {subscriptionRequiredToCreate
+                                        ? 'Limit reached'
+                                        : form.processing
+                                          ? 'Saving…'
+                                          : mode === 'create'
+                                            ? 'Create monitor'
+                                            : 'Save changes'}
+                                </button>
                             </div>
-                        ))}
-                    </div>
-                </aside>
+                        </PageCard>
+                    </form>
+                    <aside className="min-w-0">
+                        <PageCard className="p-5 sm:p-6">
+                            <div className="flex items-center justify-between gap-2">
+                                <h2 className="text-lg font-semibold tracking-tight">
+                                    Monitor preview
+                                </h2>
+                                <Activity
+                                    aria-hidden
+                                    className="size-5 text-brand-ink"
+                                />
+                            </div>
+                            <p className="mt-4 text-xl leading-tight font-semibold break-words">
+                                {form.data.name.trim() || 'Untitled monitor'}
+                            </p>
+                            <p className="mt-1 text-sm break-all text-muted-foreground">
+                                {form.data.target.trim() || 'No target entered'}
+                            </p>
+                            <dl className="my-4 space-y-2 border-y border-border py-4 text-sm">
+                                {[
+                                    ['Type', typeLabel],
+                                    ['Region', form.data.region],
+                                    [
+                                        'Check interval',
+                                        formatInterval(
+                                            form.data.interval_seconds,
+                                        ),
+                                    ],
+                                    ...(!customizationLocked
+                                        ? [
+                                              [
+                                                  'Email recipients',
+                                                  String(selectedContactsCount),
+                                              ],
+                                          ]
+                                        : []),
+                                ].map(([label, value]) => (
+                                    <div
+                                        key={label}
+                                        className="flex justify-between gap-3"
+                                    >
+                                        <dt className="text-muted-foreground">
+                                            {label}
+                                        </dt>
+                                        <dd className="text-right font-semibold">
+                                            {value}
+                                        </dd>
+                                    </div>
+                                ))}
+                            </dl>
+                            <p className="text-sm font-semibold">
+                                {membership.planLabel} workspace
+                            </p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                {membership.currentMonitorCount} of{' '}
+                                {membership.monitorLimitLabel} monitors used ·{' '}
+                                {membership.minimumIntervalLabel} minimum
+                                interval
+                            </p>
+                            {customizationLocked && (
+                                <p className="mt-2 text-xs text-muted-foreground">
+                                    {membership.standardProfileLabel}
+                                </p>
+                            )}
+                            {membership.manageUrl && (
+                                <Link
+                                    href={membership.manageUrl}
+                                    className="mt-2 inline-flex text-sm font-semibold text-brand-ink hover:underline"
+                                >
+                                    Manage membership
+                                </Link>
+                            )}
+                        </PageCard>
+                    </aside>
+                </div>
             </div>
         </MonitoringLayout>
     );

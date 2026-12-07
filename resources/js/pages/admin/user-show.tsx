@@ -1,6 +1,6 @@
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
-    ArrowLeft,
+    ChevronDown,
     Cable,
     CheckCircle2,
     CircleDollarSign,
@@ -20,7 +20,10 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { SummaryCard } from '@/components/admin/summary-card';
+import { confirmAction } from '@/components/monitoring/confirm-action';
 import { PageCard } from '@/components/monitoring/page-card';
+import { WorkspacePageHeader } from '@/components/monitoring/workspace-page-header';
 import MonitoringLayout from '@/layouts/monitoring-layout';
 import { cn } from '@/lib/utils';
 
@@ -235,22 +238,15 @@ type AdminUserShowProps = {
     }>;
 };
 
-function SummaryCard({
-    label,
-    value,
-}: {
-    label: string;
-    value: string | number;
-}) {
-    return (
-        <PageCard className="px-5 py-4">
-            <div className="text-sm text-[#9ca7b9]">{label}</div>
-            <div className="mt-1 text-[28px] font-semibold text-white">
-                {value}
-            </div>
-        </PageCard>
-    );
-}
+const accountSections = [
+    { id: 'support', label: 'Account & access' },
+    { id: 'billing', label: 'Billing' },
+    { id: 'monitors', label: 'Monitors' },
+    { id: 'status-pages', label: 'Status pages' },
+    { id: 'automation', label: 'Integrations' },
+    { id: 'people', label: 'People & sessions' },
+    { id: 'activity', label: 'Recent activity' },
+];
 
 function SectionHeading({
     title,
@@ -261,9 +257,11 @@ function SectionHeading({
 }) {
     return (
         <div>
-            <div className="text-[22px] font-semibold text-white">{title}</div>
+            <h2 className="font-ui text-xl font-semibold text-foreground">
+                {title}
+            </h2>
             {description ? (
-                <div className="mt-2 text-[14px] text-[#9ca7b9]">
+                <div className="mt-2 text-[14px] text-muted-foreground">
                     {description}
                 </div>
             ) : null}
@@ -288,8 +286,30 @@ export default function AdminUserShowPage({
     recentIncidents,
     recentNotifications,
 }: AdminUserShowProps) {
-    const auth = usePage<{ auth: { user: { id: number } } }>().props.auth;
+    const page = usePage<{ auth: { user: { id: number } } }>();
+    const auth = page.props.auth;
     const isCurrentAdmin = auth.user.id === account.id;
+    const query = new URL(page.url, 'http://localhost').searchParams;
+    const section =
+        accountSections.find(({ id }) => id === query.get('section'))?.id ??
+        'support';
+
+    function sectionUrl(id: string) {
+        const next = new URLSearchParams(query);
+        next.set('section', id);
+        return `/admin/users/${account.id}?${next.toString()}`;
+    }
+
+    function openSection(id: string) {
+        if (id !== section) {
+            router.push({
+                url: sectionUrl(id),
+                preserveScroll: true,
+                preserveState: true,
+            });
+        }
+    }
+
     const [selectedStripePlan, setSelectedStripePlan] = useState(
         billing.currentSubscription?.plan ??
             billing.planOptions[0]?.value ??
@@ -308,60 +328,49 @@ export default function AdminUserShowPage({
     return (
         <MonitoringLayout>
             <Head title={`Platform admin · ${account.email}`} />
-            <div className="space-y-5">
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-                    <div>
-                        <Link
-                            href="/admin/users"
-                            className="inline-flex items-center gap-2 text-sm text-[#9ca7b9]"
-                        >
-                            <ArrowLeft className="size-4" />
-                            Back to accounts
-                        </Link>
-                        <div className="mt-4 flex flex-wrap items-center gap-2 text-[11px] tracking-[0.2em] text-[#7f8b9b] uppercase">
-                            <span>
-                                {account.emailVerified
-                                    ? 'Verified account'
-                                    : 'Unverified account'}
-                            </span>
-                            <span className="rounded-full border border-[#4d7cff]/20 bg-[#102240] px-2 py-1 text-[#dce6fb]">
-                                {account.membershipPlanLabel}
-                            </span>
-                            <span className="rounded-full border border-white/8 px-2 py-1 text-[#dce6fb]">
-                                {account.membershipSourceLabel}
-                            </span>
-                            {account.isAdmin ? (
-                                <span className="rounded-full border border-[#7c8cff]/20 bg-[#171c33] px-2 py-1 text-[#dbe1ff]">
-                                    Main admin
+            <div className="space-y-6">
+                <div className="space-y-5">
+                    <WorkspacePageHeader
+                        back={{
+                            href: '/admin/users',
+                            label: 'Account directory',
+                        }}
+                        title={account.name}
+                        description={
+                            <span className="break-all">{account.email}</span>
+                        }
+                        actions={
+                            <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
+                                <span className="rounded-full bg-muted px-3 py-1.5">
+                                    {account.membershipPlanLabel} ·{' '}
+                                    {account.membershipSourceLabel}
                                 </span>
-                            ) : null}
-                            {auth.user.id === account.id ? (
-                                <span className="rounded-full border border-white/8 px-2 py-1 text-[#dce6fb]">
-                                    You
-                                </span>
-                            ) : null}
-                        </div>
-                        <h1 className="mt-3 text-[38px] font-semibold tracking-[-0.06em] text-white lg:text-[46px]">
-                            {account.name}
-                            <span className="text-[#7c8cff]">.</span>
-                        </h1>
-                        <div className="mt-2 text-[16px] break-all text-[#9ca7b9]">
-                            {account.email}
-                        </div>
-                        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-[13px] text-[#7081a2]">
-                            <span>
-                                Created {account.createdAt ?? 'Unknown'}
-                            </span>
-                            <span>Last active {account.lastActiveLabel}</span>
-                            {account.publicStatusKey ? (
-                                <span>
-                                    Status key {account.publicStatusKey}
-                                </span>
-                            ) : null}
-                        </div>
+                                {account.isAdmin && (
+                                    <span className="rounded-full bg-accent px-3 py-1.5 text-brand-ink">
+                                        Main admin
+                                    </span>
+                                )}
+                                {isCurrentAdmin && (
+                                    <span className="text-muted-foreground">
+                                        Your account
+                                    </span>
+                                )}
+                            </div>
+                        }
+                    />
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                        <span>
+                            {account.emailVerified
+                                ? 'Email verified'
+                                : 'Email unverified'}
+                        </span>
+                        <span>Joined {account.createdAt ?? 'Unknown'}</span>
+                        <span>Last active {account.lastActiveLabel}</span>
+                        {account.publicStatusKey && (
+                            <span>Status key {account.publicStatusKey}</span>
+                        )}
                     </div>
-
-                    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                         <SummaryCard label="Monitors" value={usage.monitors} />
                         <SummaryCard
                             label="Open incidents"
@@ -378,58 +387,116 @@ export default function AdminUserShowPage({
                     </div>
                 </div>
 
-                <div className="grid gap-5 xl:grid-cols-[minmax(0,1.1fr)_420px]">
-                    <section className="space-y-5">
-                        <PageCard className="space-y-5 p-6">
+                <div className="@container">
+                    <nav
+                        aria-label="Account sections"
+                        className="hidden flex-wrap gap-x-6 border-b border-border @2xl:flex"
+                    >
+                        {accountSections.map(({ id, label }) => (
+                            <a
+                                key={id}
+                                href={sectionUrl(id)}
+                                onClick={(event) => {
+                                    if (
+                                        event.metaKey ||
+                                        event.ctrlKey ||
+                                        event.altKey ||
+                                        event.shiftKey ||
+                                        event.button !== 0
+                                    )
+                                        return;
+                                    event.preventDefault();
+                                    openSection(id);
+                                }}
+                                aria-current={
+                                    section === id ? 'page' : undefined
+                                }
+                                className={cn(
+                                    '-mb-px border-b-2 border-transparent py-3 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring',
+                                    section === id &&
+                                        'border-foreground text-foreground',
+                                )}
+                            >
+                                {label}
+                            </a>
+                        ))}
+                    </nav>
+                    <label className="relative block @2xl:hidden">
+                        <span className="sr-only">Account section</span>
+                        <select
+                            value={section}
+                            onChange={(event) => {
+                                openSection(event.target.value);
+                            }}
+                            className="h-11 w-full appearance-none rounded-xl border border-border bg-card px-4 pr-10 text-sm font-medium"
+                        >
+                            {accountSections.map(({ id, label }) => (
+                                <option key={id} value={id}>
+                                    {label}
+                                </option>
+                            ))}
+                        </select>
+                        <ChevronDown
+                            aria-hidden="true"
+                            className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
+                        />
+                    </label>
+                </div>
+                <div className="min-w-0">
+                    {section === 'billing' && (
+                        <PageCard
+                            id="account-panel-billing"
+                            className="min-w-0 scroll-mt-20 space-y-5 p-4 sm:p-6"
+                        >
                             <SectionHeading
                                 title="Billing and membership"
-                                description="Subscription controls use local Cashier state. Live invoice history is fetched from Stripe only when requested."
+                                description="Manage the subscription and load invoices from Stripe."
                             />
 
                             <div className="grid gap-4 lg:grid-cols-2">
-                                <div className="rounded-[18px] bg-[#121821] px-5 py-5">
-                                    <div className="flex items-center gap-3 text-[16px] font-semibold text-white">
-                                        <CreditCard className="size-4 text-[#7c8cff]" />
+                                <div className="rounded-xl bg-muted p-4">
+                                    <div className="flex items-center gap-3 text-[16px] font-semibold text-foreground">
+                                        <CreditCard className="size-4 text-brand-ink" />
                                         Current membership
                                     </div>
-                                    <div className="mt-4 space-y-3 text-[14px] text-[#9ca7b9]">
+                                    <div className="mt-4 space-y-3 text-[14px] text-muted-foreground">
                                         <div className="flex items-center justify-between gap-4">
                                             <span>Effective plan</span>
-                                            <span className="font-medium text-white">
+                                            <span className="font-medium text-foreground">
                                                 {account.membershipPlanLabel}
                                             </span>
                                         </div>
                                         <div className="flex items-center justify-between gap-4">
                                             <span>Source</span>
-                                            <span className="font-medium text-white">
+                                            <span className="font-medium text-foreground">
                                                 {account.membershipSourceLabel}
                                             </span>
                                         </div>
                                         <div className="flex items-center justify-between gap-4">
                                             <span>Payment method</span>
-                                            <span className="font-medium text-white">
+                                            <span className="font-medium text-foreground">
                                                 {billing.paymentMethodLabel}
                                             </span>
                                         </div>
                                         <div className="flex items-center justify-between gap-4">
                                             <span>Stripe customer</span>
-                                            <span className="font-mono text-[12px] text-white">
+                                            <span className="font-mono text-[12px] text-foreground">
                                                 {billing.customerId ?? 'None'}
                                             </span>
                                         </div>
                                     </div>
                                 </div>
 
-                                <div className="rounded-[18px] bg-[#121821] px-5 py-5">
-                                    <div className="flex items-center gap-3 text-[16px] font-semibold text-white">
-                                        <ReceiptText className="size-4 text-[#7c8cff]" />
+                                <div className="rounded-xl bg-muted p-4">
+                                    <div className="flex items-center gap-3 text-[16px] font-semibold text-foreground">
+                                        <ReceiptText className="size-4 text-brand-ink" />
                                         Subscription record
                                     </div>
                                     {billing.currentSubscription ? (
-                                        <div className="mt-4 space-y-3 text-[14px] text-[#9ca7b9]">
+                                        <div className="mt-4 space-y-3 text-[14px] text-muted-foreground">
                                             <div className="flex items-center justify-between gap-4">
                                                 <span>Status</span>
-                                                <span className="font-medium text-white">
+                                                <span className="font-medium text-foreground">
                                                     {
                                                         billing
                                                             .currentSubscription
@@ -439,7 +506,7 @@ export default function AdminUserShowPage({
                                             </div>
                                             <div className="flex items-center justify-between gap-4">
                                                 <span>Plan</span>
-                                                <span className="font-medium text-white">
+                                                <span className="font-medium text-foreground">
                                                     {billing.currentSubscription
                                                         .planLabel ??
                                                         'Unknown from Stripe price'}
@@ -447,7 +514,7 @@ export default function AdminUserShowPage({
                                             </div>
                                             <div className="flex items-center justify-between gap-4">
                                                 <span>Valid</span>
-                                                <span className="font-medium text-white">
+                                                <span className="font-medium text-foreground">
                                                     {billing.currentSubscription
                                                         .valid
                                                         ? 'Yes'
@@ -456,7 +523,7 @@ export default function AdminUserShowPage({
                                             </div>
                                             <div className="flex items-center justify-between gap-4">
                                                 <span>Stripe sub</span>
-                                                <span className="font-mono text-[12px] text-white">
+                                                <span className="font-mono text-[12px] text-foreground">
                                                     {
                                                         billing
                                                             .currentSubscription
@@ -468,7 +535,7 @@ export default function AdminUserShowPage({
                                                 .endsAt ? (
                                                 <div className="flex items-center justify-between gap-4">
                                                     <span>Ends</span>
-                                                    <span className="font-medium text-white">
+                                                    <span className="font-medium text-foreground">
                                                         {
                                                             billing
                                                                 .currentSubscription
@@ -481,7 +548,7 @@ export default function AdminUserShowPage({
                                                 .trialEndsAt ? (
                                                 <div className="flex items-center justify-between gap-4">
                                                     <span>Trial ends</span>
-                                                    <span className="font-medium text-white">
+                                                    <span className="font-medium text-foreground">
                                                         {
                                                             billing
                                                                 .currentSubscription
@@ -492,7 +559,7 @@ export default function AdminUserShowPage({
                                             ) : null}
                                         </div>
                                     ) : (
-                                        <div className="mt-4 text-[14px] text-[#9ca7b9]">
+                                        <div className="mt-4 text-[14px] text-muted-foreground">
                                             No local subscription record is
                                             attached to this account.
                                         </div>
@@ -500,13 +567,13 @@ export default function AdminUserShowPage({
                                 </div>
                             </div>
 
-                            <div className="border-t border-white/8 pt-5">
-                                <div className="flex items-center gap-2 text-[16px] font-semibold text-white">
-                                    <CircleDollarSign className="size-4 text-[#57c7c2]" />
+                            <div className="border-t border-border pt-5">
+                                <div className="flex items-center gap-2 text-[16px] font-semibold text-foreground">
+                                    <CircleDollarSign className="size-4 text-positive" />
                                     Stripe subscription controls
                                 </div>
                                 {!billing.configuration.ready ? (
-                                    <div className="mt-3 flex items-start gap-2 text-sm text-[#ffd4d7]">
+                                    <div className="mt-3 flex items-start gap-2 text-sm text-negative">
                                         <XCircle className="mt-0.5 size-4 shrink-0" />
                                         Missing{' '}
                                         {billing.configuration.missing.join(
@@ -517,7 +584,7 @@ export default function AdminUserShowPage({
                                 ) : (
                                     <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-end">
                                         <label className="min-w-0 flex-1 space-y-2">
-                                            <span className="text-sm text-[#9ca7b9]">
+                                            <span className="text-sm text-muted-foreground">
                                                 Stripe plan
                                             </span>
                                             <select
@@ -527,7 +594,7 @@ export default function AdminUserShowPage({
                                                         event.target.value,
                                                     )
                                                 }
-                                                className="h-11 w-full rounded-md border border-white/10 bg-[#0b1425] px-3 text-sm text-white outline-none"
+                                                className="h-11 w-full rounded-md border border-border bg-muted px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                                             >
                                                 {billing.planOptions.map(
                                                     (plan) => (
@@ -552,10 +619,15 @@ export default function AdminUserShowPage({
                                             {billing.canChangePlan ? (
                                                 <button
                                                     type="button"
-                                                    onClick={() => {
+                                                    onClick={async () => {
                                                         if (
-                                                            window.confirm(
-                                                                'Change this Stripe subscription? Stripe may apply a prorated charge or credit.',
+                                                            await confirmAction(
+                                                                {
+                                                                    title: 'Change subscription plan?',
+                                                                    description: `Apply the ${selectedStripePlan} plan to ${account.email}. Stripe may apply a prorated charge or credit.`,
+                                                                    confirmLabel:
+                                                                        'Change plan',
+                                                                },
                                                             )
                                                         ) {
                                                             router.patch(
@@ -569,7 +641,7 @@ export default function AdminUserShowPage({
                                                             );
                                                         }
                                                     }}
-                                                    className="inline-flex h-11 items-center gap-2 rounded-md bg-[#7c8cff] px-4 text-sm font-medium text-white"
+                                                    className="workspace-primary-action"
                                                 >
                                                     <RefreshCcw className="size-4" />
                                                     Change plan
@@ -578,10 +650,15 @@ export default function AdminUserShowPage({
                                             {billing.canReactivate ? (
                                                 <button
                                                     type="button"
-                                                    onClick={() => {
+                                                    onClick={async () => {
                                                         if (
-                                                            window.confirm(
-                                                                'Reactivate this subscription? An ended subscription may charge the saved payment method.',
+                                                            await confirmAction(
+                                                                {
+                                                                    title: 'Reactivate subscription?',
+                                                                    description: `Resume the ${selectedStripePlan} subscription for ${account.email}. Stripe may charge the saved payment method.`,
+                                                                    confirmLabel:
+                                                                        'Reactivate subscription',
+                                                                },
                                                             )
                                                         ) {
                                                             router.post(
@@ -595,7 +672,7 @@ export default function AdminUserShowPage({
                                                             );
                                                         }
                                                     }}
-                                                    className="inline-flex h-11 items-center gap-2 rounded-md bg-[#1f765f] px-4 text-sm font-medium text-white"
+                                                    className="inline-flex h-11 items-center gap-2 rounded-md bg-emerald-700 px-4 text-sm font-medium text-white"
                                                 >
                                                     <RefreshCcw className="size-4" />
                                                     Reactivate
@@ -604,10 +681,18 @@ export default function AdminUserShowPage({
                                             {billing.canCancel ? (
                                                 <button
                                                     type="button"
-                                                    onClick={() => {
+                                                    onClick={async () => {
                                                         if (
-                                                            window.confirm(
-                                                                'Cancel this subscription at the end of its current billing period?',
+                                                            await confirmAction(
+                                                                {
+                                                                    title: 'Cancel subscription?',
+                                                                    cancelLabel:
+                                                                        'Keep subscription',
+                                                                    description: `The subscription for ${account.email} will end after the current billing period.`,
+                                                                    confirmLabel:
+                                                                        'Cancel subscription',
+                                                                    destructive: true,
+                                                                },
                                                             )
                                                         ) {
                                                             router.delete(
@@ -618,7 +703,7 @@ export default function AdminUserShowPage({
                                                             );
                                                         }
                                                     }}
-                                                    className="inline-flex h-11 items-center gap-2 rounded-md border border-[#ff6269]/30 px-4 text-sm text-[#ffd4d7]"
+                                                    className="inline-flex h-11 items-center gap-2 rounded-md border border-negative/25 px-4 text-sm text-negative"
                                                 >
                                                     <XCircle className="size-4" />
                                                     Cancel
@@ -629,9 +714,9 @@ export default function AdminUserShowPage({
                                 )}
                             </div>
 
-                            <div className="space-y-4 border-t border-white/8 pt-5">
+                            <div className="space-y-4 border-t border-border pt-5">
                                 <div className="flex flex-wrap items-center justify-between gap-3">
-                                    <div className="text-[16px] font-semibold text-white">
+                                    <div className="text-[16px] font-semibold text-foreground">
                                         Recent Stripe invoices
                                     </div>
                                     {billing.invoiceHistoryAvailable ? (
@@ -651,7 +736,7 @@ export default function AdminUserShowPage({
                                                         ),
                                                 })
                                             }
-                                            className="inline-flex h-9 items-center gap-2 rounded-md border border-white/10 px-3 text-xs text-white disabled:opacity-60"
+                                            className="inline-flex h-9 items-center gap-2 rounded-md border border-border px-3 text-xs text-foreground disabled:opacity-60"
                                         >
                                             {loadingInvoices ? (
                                                 <LoaderCircle className="size-3.5 animate-spin" />
@@ -665,33 +750,33 @@ export default function AdminUserShowPage({
                                     ) : null}
                                 </div>
                                 {!billing.invoiceHistoryAvailable ? (
-                                    <div className="text-sm text-[#9ca7b9]">
+                                    <div className="text-sm text-muted-foreground">
                                         No Stripe customer is available for
                                         invoice lookup.
                                     </div>
                                 ) : !stripeInvoices ? (
-                                    <div className="text-sm text-[#9ca7b9]">
+                                    <div className="text-sm text-muted-foreground">
                                         Invoice history is not requested during
                                         the initial page load.
                                     </div>
                                 ) : stripeInvoices.status === 'error' ? (
-                                    <div className="text-sm text-[#ffd4d7]">
+                                    <div className="text-sm text-negative">
                                         {stripeInvoices.error}
                                     </div>
                                 ) : stripeInvoices.items.length === 0 ? (
-                                    <div className="text-sm text-[#9ca7b9]">
+                                    <div className="text-sm text-muted-foreground">
                                         No recent invoices were returned for
                                         this customer.
                                     </div>
                                 ) : (
-                                    <div className="divide-y divide-white/8 border-y border-white/8">
+                                    <div className="divide-y divide-border border-y border-border">
                                         {stripeInvoices.items.map((invoice) => (
                                             <div
                                                 key={invoice.id}
                                                 className="flex flex-col gap-3 py-4 lg:flex-row lg:items-center lg:justify-between"
                                             >
                                                 <div>
-                                                    <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-white">
+                                                    <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
                                                         <span>
                                                             {invoice.number ??
                                                                 invoice.id}
@@ -701,19 +786,19 @@ export default function AdminUserShowPage({
                                                                 'rounded-full px-2 py-0.5 text-[11px] uppercase',
                                                                 invoice.tone ===
                                                                     'paid' &&
-                                                                    'bg-[#0f2527] text-[#9de5e0]',
+                                                                    'bg-positive/10 text-positive',
                                                                 invoice.tone ===
                                                                     'failed' &&
-                                                                    'bg-[#2a1621] text-[#ffd4d7]',
+                                                                    'bg-negative/10 text-negative',
                                                                 invoice.tone ===
                                                                     'pending' &&
-                                                                    'bg-[#171c33] text-[#dbe1ff]',
+                                                                    'bg-primary/20 text-brand-ink',
                                                             )}
                                                         >
                                                             {invoice.status}
                                                         </span>
                                                     </div>
-                                                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#9ca7b9]">
+                                                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                                                         <span>
                                                             {invoice.date}
                                                         </span>
@@ -735,7 +820,7 @@ export default function AdminUserShowPage({
                                                             }
                                                             target="_blank"
                                                             rel="noopener noreferrer"
-                                                            className="inline-flex items-center gap-1 text-xs text-[#dce6fb]"
+                                                            className="inline-flex items-center gap-1 text-xs text-foreground"
                                                         >
                                                             Invoice{' '}
                                                             <ExternalLink className="size-3.5" />
@@ -748,7 +833,7 @@ export default function AdminUserShowPage({
                                                             }
                                                             target="_blank"
                                                             rel="noopener noreferrer"
-                                                            className="inline-flex items-center gap-1 text-xs text-[#dce6fb]"
+                                                            className="inline-flex items-center gap-1 text-xs text-foreground"
                                                         >
                                                             PDF{' '}
                                                             <ExternalLink className="size-3.5" />
@@ -761,8 +846,13 @@ export default function AdminUserShowPage({
                                 )}
                             </div>
                         </PageCard>
+                    )}
 
-                        <PageCard className="space-y-5 p-6">
+                    {section === 'monitors' && (
+                        <PageCard
+                            id="account-panel-monitors"
+                            className="min-w-0 scroll-mt-20 space-y-5 p-4 sm:p-6"
+                        >
                             <SectionHeading
                                 title="Monitors and sites"
                                 description={
@@ -773,7 +863,7 @@ export default function AdminUserShowPage({
                             />
                             <div className="space-y-4">
                                 {monitors.length === 0 ? (
-                                    <div className="rounded-[18px] bg-[#121821] px-5 py-5 text-[14px] text-[#9ca7b9]">
+                                    <div className="rounded-xl bg-muted p-4 text-[14px] text-muted-foreground">
                                         This account has not created any
                                         monitors yet.
                                     </div>
@@ -781,11 +871,11 @@ export default function AdminUserShowPage({
                                     monitors.map((monitor) => (
                                         <div
                                             key={monitor.id}
-                                            className="rounded-[18px] bg-[#121821] px-5 py-5"
+                                            className="rounded-xl bg-muted p-4"
                                         >
                                             <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                                                 <div className="min-w-0">
-                                                    <div className="flex flex-wrap items-center gap-2 text-[16px] font-semibold text-white">
+                                                    <div className="flex flex-wrap items-center gap-2 text-[16px] font-semibold text-foreground">
                                                         <span>
                                                             {monitor.name}
                                                         </span>
@@ -794,26 +884,26 @@ export default function AdminUserShowPage({
                                                                 'rounded-full px-2.5 py-1 text-[11px] tracking-[0.16em] uppercase',
                                                                 monitor.statusValue ===
                                                                     'up' &&
-                                                                    'bg-[#0f2527] text-[#9de5e0]',
+                                                                    'bg-positive/10 text-positive',
                                                                 monitor.statusValue ===
                                                                     'down' &&
-                                                                    'bg-[#2a1621] text-[#ffd4d7]',
+                                                                    'bg-negative/10 text-negative',
                                                                 monitor.statusValue ===
                                                                     'paused' &&
-                                                                    'bg-[#171c33] text-[#dbe1ff]',
+                                                                    'bg-primary/20 text-brand-ink',
                                                             )}
                                                         >
                                                             {monitor.status}
                                                         </span>
-                                                        <span className="rounded-full border border-white/8 px-2.5 py-1 text-[11px] tracking-[0.16em] text-[#dce6fb] uppercase">
+                                                        <span className="rounded-full border border-border px-2.5 py-1 text-[11px] tracking-[0.16em] text-foreground uppercase">
                                                             {monitor.typeLabel}
                                                         </span>
                                                     </div>
-                                                    <div className="mt-2 text-[14px] break-all text-[#9ca7b9]">
+                                                    <div className="mt-2 text-[14px] break-all text-muted-foreground">
                                                         {monitor.target ??
                                                             'No target stored'}
                                                     </div>
-                                                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-[13px] text-[#7081a2]">
+                                                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-[13px] text-muted-foreground">
                                                         <span>
                                                             Region{' '}
                                                             {monitor.region}
@@ -843,21 +933,21 @@ export default function AdminUserShowPage({
                                                     </div>
                                                 </div>
                                                 <div className="grid gap-3 sm:grid-cols-2">
-                                                    <div className="rounded-[14px] bg-[#171d28] px-4 py-3">
-                                                        <div className="text-[12px] text-[#7f8eab]">
+                                                    <div className="rounded-lg bg-muted px-4 py-3">
+                                                        <div className="text-[12px] text-muted-foreground">
                                                             Response
                                                         </div>
-                                                        <div className="mt-1 text-[16px] font-semibold text-white">
+                                                        <div className="mt-1 text-[16px] font-semibold text-foreground">
                                                             {
                                                                 monitor.lastResponseTimeLabel
                                                             }
                                                         </div>
                                                     </div>
-                                                    <div className="rounded-[14px] bg-[#171d28] px-4 py-3">
-                                                        <div className="text-[12px] text-[#7f8eab]">
+                                                    <div className="rounded-lg bg-muted px-4 py-3">
+                                                        <div className="text-[12px] text-muted-foreground">
                                                             Open incidents
                                                         </div>
-                                                        <div className="mt-1 text-[16px] font-semibold text-white">
+                                                        <div className="mt-1 text-[16px] font-semibold text-foreground">
                                                             {
                                                                 monitor.openIncidentsCount
                                                             }
@@ -867,23 +957,23 @@ export default function AdminUserShowPage({
                                             </div>
 
                                             {monitor.lastHttpStatus ? (
-                                                <div className="mt-3 text-[13px] text-[#9ca7b9]">
+                                                <div className="mt-3 text-[13px] text-muted-foreground">
                                                     Last HTTP status{' '}
                                                     {monitor.lastHttpStatus}
                                                 </div>
                                             ) : null}
                                             {monitor.lastError ? (
-                                                <div className="mt-3 rounded-[14px] border border-[#ff6269]/20 bg-[#2a1621] px-4 py-3 text-[13px] text-[#ffd4d7]">
+                                                <div className="mt-3 rounded-lg border border-negative/25 bg-negative/10 px-4 py-3 text-[13px] text-negative">
                                                     {monitor.lastError}
                                                 </div>
                                             ) : null}
                                             {monitor.capabilities.length > 0 ? (
-                                                <div className="mt-3 flex flex-wrap gap-2 text-[12px] text-[#dce6fb]">
+                                                <div className="mt-3 flex flex-wrap gap-2 text-[12px] text-foreground">
                                                     {monitor.capabilities.map(
                                                         (capability) => (
                                                             <span
                                                                 key={`${monitor.id}-${capability}`}
-                                                                className="rounded-full bg-[#171d28] px-3 py-1"
+                                                                className="rounded-full bg-muted px-3 py-1"
                                                             >
                                                                 {capability}
                                                             </span>
@@ -894,21 +984,21 @@ export default function AdminUserShowPage({
                                             {monitor.statusPages.length > 0 ||
                                             monitor.contacts.length > 0 ? (
                                                 <div className="mt-3 grid gap-3 lg:grid-cols-2">
-                                                    <div className="rounded-[14px] bg-[#171d28] px-4 py-3 text-[13px] text-[#9ca7b9]">
-                                                        <div className="text-[12px] tracking-[0.18em] text-[#7f8eab] uppercase">
+                                                    <div className="rounded-lg bg-muted px-4 py-3 text-[13px] text-muted-foreground">
+                                                        <div className="text-[12px] tracking-[0.08em] text-muted-foreground uppercase">
                                                             Status pages
                                                         </div>
-                                                        <div className="mt-2 text-white">
+                                                        <div className="mt-2 text-foreground">
                                                             {monitor.statusPages.join(
                                                                 ', ',
                                                             ) || 'None linked'}
                                                         </div>
                                                     </div>
-                                                    <div className="rounded-[14px] bg-[#171d28] px-4 py-3 text-[13px] text-[#9ca7b9]">
-                                                        <div className="text-[12px] tracking-[0.18em] text-[#7f8eab] uppercase">
+                                                    <div className="rounded-lg bg-muted px-4 py-3 text-[13px] text-muted-foreground">
+                                                        <div className="text-[12px] tracking-[0.08em] text-muted-foreground uppercase">
                                                             Contacts
                                                         </div>
-                                                        <div className="mt-2 text-white">
+                                                        <div className="mt-2 text-foreground">
                                                             {monitor.contacts.join(
                                                                 ', ',
                                                             ) ||
@@ -922,26 +1012,31 @@ export default function AdminUserShowPage({
                                 )}
                             </div>
                         </PageCard>
+                    )}
 
-                        <PageCard className="space-y-5 p-6">
+                    {section === 'status-pages' && (
+                        <PageCard
+                            id="account-panel-status-pages"
+                            className="min-w-0 scroll-mt-20 space-y-5 p-4 sm:p-6"
+                        >
                             <SectionHeading
-                                title="Status pages and public surface"
-                                description="Published status hubs attached to this account, including linked monitors and incident post volume."
+                                title="Status pages"
+                                description="Published pages, linked monitors and incident updates."
                             />
                             <div className="space-y-4">
                                 {statusPages.length === 0 ? (
-                                    <div className="rounded-[18px] bg-[#121821] px-5 py-5 text-[14px] text-[#9ca7b9]">
+                                    <div className="rounded-xl bg-muted p-4 text-[14px] text-muted-foreground">
                                         No status pages have been created.
                                     </div>
                                 ) : (
                                     statusPages.map((statusPage) => (
                                         <div
                                             key={statusPage.id}
-                                            className="rounded-[18px] bg-[#121821] px-5 py-5"
+                                            className="rounded-xl bg-muted p-4"
                                         >
                                             <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                                                 <div>
-                                                    <div className="flex flex-wrap items-center gap-2 text-[16px] font-semibold text-white">
+                                                    <div className="flex flex-wrap items-center gap-2 text-[16px] font-semibold text-foreground">
                                                         <span>
                                                             {statusPage.name}
                                                         </span>
@@ -949,8 +1044,8 @@ export default function AdminUserShowPage({
                                                             className={cn(
                                                                 'rounded-full px-2.5 py-1 text-[11px] tracking-[0.16em] uppercase',
                                                                 statusPage.published
-                                                                    ? 'bg-[#0f2527] text-[#9de5e0]'
-                                                                    : 'bg-[#171c33] text-[#dbe1ff]',
+                                                                    ? 'bg-positive/10 text-positive'
+                                                                    : 'bg-primary/20 text-brand-ink',
                                                             )}
                                                         >
                                                             {statusPage.published
@@ -958,11 +1053,11 @@ export default function AdminUserShowPage({
                                                                 : 'Draft'}
                                                         </span>
                                                     </div>
-                                                    <div className="mt-2 text-[14px] text-[#9ca7b9]">
+                                                    <div className="mt-2 text-[14px] text-muted-foreground">
                                                         {statusPage.headline ??
                                                             statusPage.slug}
                                                     </div>
-                                                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-[13px] text-[#7081a2]">
+                                                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-[13px] text-muted-foreground">
                                                         <span>
                                                             {
                                                                 statusPage.monitorCount
@@ -988,7 +1083,7 @@ export default function AdminUserShowPage({
                                                         }
                                                         target="_blank"
                                                         rel="noopener noreferrer"
-                                                        className="inline-flex items-center gap-2 rounded-[12px] border border-white/10 bg-white/5 px-3 py-2 text-xs text-white"
+                                                        className="inline-flex items-center gap-2 rounded-[12px] border border-border bg-muted px-3 py-2 text-xs text-foreground"
                                                     >
                                                         Open public page
                                                         <ExternalLink className="size-3.5" />
@@ -997,12 +1092,12 @@ export default function AdminUserShowPage({
                                             </div>
                                             {statusPage.monitorNames.length >
                                             0 ? (
-                                                <div className="mt-3 flex flex-wrap gap-2 text-[12px] text-[#dce6fb]">
+                                                <div className="mt-3 flex flex-wrap gap-2 text-[12px] text-foreground">
                                                     {statusPage.monitorNames.map(
                                                         (monitor) => (
                                                             <span
                                                                 key={`${statusPage.id}-${monitor}`}
-                                                                className="rounded-full bg-[#171d28] px-3 py-1"
+                                                                className="rounded-full bg-muted px-3 py-1"
                                                             >
                                                                 {monitor}
                                                             </span>
@@ -1015,23 +1110,26 @@ export default function AdminUserShowPage({
                                 )}
                             </div>
                         </PageCard>
-                    </section>
+                    )}
 
-                    <aside className="space-y-5">
-                        <PageCard className="space-y-5 p-6">
+                    {section === 'support' && (
+                        <PageCard
+                            id="account-panel-support"
+                            className="min-w-0 scroll-mt-20 space-y-5 p-4 sm:p-6"
+                        >
                             <SectionHeading
-                                title="Support actions"
-                                description="Update account details, plan overrides, and time-boxed courtesy membership extensions."
+                                title="Account & access"
+                                description="Edit sign-in details, assign workspace access or grant a courtesy extension."
                             />
 
-                            <div className="space-y-4">
-                                <div className="rounded-[18px] bg-[#121821] px-5 py-5">
-                                    <div className="flex items-center gap-2 text-[15px] font-semibold text-white">
-                                        <ShieldCheck className="size-4 text-[#7c8cff]" />
+                            <div className="grid items-start gap-4 xl:grid-cols-2">
+                                <div className="rounded-xl bg-muted p-4 xl:row-span-2">
+                                    <div className="flex items-center gap-2 text-[15px] font-semibold text-foreground">
+                                        <ShieldCheck className="size-4 text-brand-ink" />
                                         Account details
                                     </div>
                                     {account.isAdmin ? (
-                                        <div className="mt-2 flex items-start gap-2 text-[13px] text-[#dbe1ff]">
+                                        <div className="mt-2 flex items-start gap-2 text-[13px] text-brand-ink">
                                             <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
                                             This is the configured main admin.
                                             Its email is locked to
@@ -1057,14 +1155,14 @@ export default function AdminUserShowPage({
                                     >
                                         {Object.values(accountForm.errors)
                                             .length > 0 ? (
-                                            <div className="text-sm text-[#ffd4d7]">
+                                            <div className="text-sm text-negative">
                                                 {Object.values(
                                                     accountForm.errors,
                                                 ).join(' ')}
                                             </div>
                                         ) : null}
                                         <label className="block space-y-1.5">
-                                            <span className="text-sm text-[#9ca7b9]">
+                                            <span className="text-sm text-muted-foreground">
                                                 Name
                                             </span>
                                             <input
@@ -1075,11 +1173,11 @@ export default function AdminUserShowPage({
                                                         event.target.value,
                                                     )
                                                 }
-                                                className="h-10 w-full rounded-md border border-white/10 bg-[#0b1425] px-3 text-sm text-white outline-none"
+                                                className="h-10 w-full rounded-md border border-border bg-muted px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                                             />
                                         </label>
                                         <label className="block space-y-1.5">
-                                            <span className="text-sm text-[#9ca7b9]">
+                                            <span className="text-sm text-muted-foreground">
                                                 Email
                                             </span>
                                             <input
@@ -1092,12 +1190,12 @@ export default function AdminUserShowPage({
                                                         event.target.value,
                                                     )
                                                 }
-                                                className="h-10 w-full rounded-md border border-white/10 bg-[#0b1425] px-3 text-sm text-white outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                                                className="h-10 w-full rounded-md border border-border bg-muted px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60"
                                             />
                                         </label>
                                         <div className="grid gap-3 sm:grid-cols-2">
                                             <label className="block space-y-1.5">
-                                                <span className="text-sm text-[#9ca7b9]">
+                                                <span className="text-sm text-muted-foreground">
                                                     New password
                                                 </span>
                                                 <input
@@ -1112,12 +1210,12 @@ export default function AdminUserShowPage({
                                                             event.target.value,
                                                         )
                                                     }
-                                                    className="h-10 w-full rounded-md border border-white/10 bg-[#0b1425] px-3 text-sm text-white outline-none"
+                                                    className="h-10 w-full rounded-md border border-border bg-muted px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                                                     placeholder="Leave unchanged"
                                                 />
                                             </label>
                                             <label className="block space-y-1.5">
-                                                <span className="text-sm text-[#9ca7b9]">
+                                                <span className="text-sm text-muted-foreground">
                                                     Confirm password
                                                 </span>
                                                 <input
@@ -1132,11 +1230,11 @@ export default function AdminUserShowPage({
                                                             event.target.value,
                                                         )
                                                     }
-                                                    className="h-10 w-full rounded-md border border-white/10 bg-[#0b1425] px-3 text-sm text-white outline-none"
+                                                    className="h-10 w-full rounded-md border border-border bg-muted px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                                                 />
                                             </label>
                                         </div>
-                                        <div className="flex flex-col gap-2 text-sm text-[#dce6fb]">
+                                        <div className="flex flex-col gap-2 text-sm text-foreground">
                                             <label className="flex items-center gap-2">
                                                 <input
                                                     type="checkbox"
@@ -1152,7 +1250,7 @@ export default function AdminUserShowPage({
                                                                 .checked,
                                                         )
                                                     }
-                                                    className="size-4 rounded border-white/20 bg-[#0b1425] disabled:cursor-not-allowed disabled:opacity-60"
+                                                    className="size-4 rounded border-border bg-muted disabled:cursor-not-allowed disabled:opacity-60"
                                                 />
                                                 Email verified
                                             </label>
@@ -1171,7 +1269,7 @@ export default function AdminUserShowPage({
                                                                 .checked,
                                                         )
                                                     }
-                                                    className="size-4 rounded border-white/20 bg-[#0b1425] disabled:cursor-not-allowed disabled:opacity-60"
+                                                    className="size-4 rounded border-border bg-muted disabled:cursor-not-allowed disabled:opacity-60"
                                                 />
                                                 Password login enabled
                                             </label>
@@ -1179,7 +1277,7 @@ export default function AdminUserShowPage({
                                         <button
                                             type="submit"
                                             disabled={accountForm.processing}
-                                            className="inline-flex h-10 items-center gap-2 rounded-md bg-[#7c8cff] px-4 text-sm font-medium text-white disabled:opacity-60"
+                                            className="workspace-primary-action"
                                         >
                                             <Save className="size-4" />
                                             Save account
@@ -1187,17 +1285,17 @@ export default function AdminUserShowPage({
                                     </form>
                                 </div>
 
-                                <div className="rounded-[18px] bg-[#121821] px-5 py-5">
-                                    <div className="text-[15px] font-semibold text-white">
+                                <div className="rounded-xl bg-muted p-4">
+                                    <div className="text-[15px] font-semibold text-foreground">
                                         Membership override
                                     </div>
-                                    <div className="mt-2 text-[14px] text-[#9ca7b9]">
-                                        Force a plan indefinitely, or return
-                                        plan resolution to Stripe / free
-                                        defaults.
+                                    <div className="mt-2 text-[14px] text-muted-foreground">
+                                        Choose a workspace plan to grant ongoing
+                                        access. Select automatic to use the
+                                        account’s subscription or default plan.
                                     </div>
                                     {support.adminOverride ? (
-                                        <div className="mt-3 rounded-[14px] border border-[#7c8cff]/20 bg-[#171c33] px-4 py-3 text-[13px] text-[#dbe1ff]">
+                                        <div className="mt-3 rounded-lg border border-primary bg-primary/20 px-4 py-3 text-[13px] text-brand-ink">
                                             Active override:{' '}
                                             {support.adminOverride.planLabel}
                                             {support.adminOverride.assignedBy
@@ -1212,7 +1310,7 @@ export default function AdminUserShowPage({
                                         {[
                                             {
                                                 value: '',
-                                                label: 'Subscription / default',
+                                                label: 'Automatic',
                                             },
                                             { value: 'free', label: 'Free' },
                                             {
@@ -1248,8 +1346,8 @@ export default function AdminUserShowPage({
                                                     className={cn(
                                                         'rounded-[12px] px-3 py-2 text-xs font-medium',
                                                         active
-                                                            ? 'bg-[#7c8cff] text-white'
-                                                            : 'border border-white/10 bg-[#171d28] text-[#dce6fb]',
+                                                            ? 'bg-primary text-primary-foreground'
+                                                            : 'border border-border bg-muted text-foreground',
                                                     )}
                                                 >
                                                     {option.label}
@@ -1259,17 +1357,17 @@ export default function AdminUserShowPage({
                                     </div>
                                 </div>
 
-                                <div className="rounded-[18px] bg-[#121821] px-5 py-5">
-                                    <div className="flex items-center gap-2 text-[15px] font-semibold text-white">
-                                        <TimerReset className="size-4 text-[#57c7c2]" />
+                                <div className="rounded-xl bg-muted p-4">
+                                    <div className="flex items-center gap-2 text-[15px] font-semibold text-foreground">
+                                        <TimerReset className="size-4 text-positive" />
                                         Courtesy extension
                                     </div>
-                                    <div className="mt-2 text-[14px] text-[#9ca7b9]">
+                                    <div className="mt-2 text-[14px] text-muted-foreground">
                                         Add one month of paid access without
                                         permanently overriding the account plan.
                                     </div>
                                     {support.courtesyExtension ? (
-                                        <div className="mt-3 rounded-[14px] border border-[#57c7c2]/20 bg-[#0f2527] px-4 py-3 text-[13px] text-[#9de5e0]">
+                                        <div className="mt-3 rounded-lg border border-positive/25 bg-positive/10 px-4 py-3 text-[13px] text-positive">
                                             {
                                                 support.courtesyExtension
                                                     .planLabel
@@ -1299,7 +1397,7 @@ export default function AdminUserShowPage({
                                                             },
                                                         )
                                                     }
-                                                    className="rounded-[12px] border border-[#57c7c2]/20 bg-[#0f2527] px-3 py-2 text-xs font-medium text-[#9de5e0]"
+                                                    className="rounded-[12px] border border-positive/25 bg-positive/10 px-3 py-2 text-xs font-medium text-positive"
                                                 >
                                                     Add 1 month {option.label}
                                                 </button>
@@ -1316,7 +1414,7 @@ export default function AdminUserShowPage({
                                                         },
                                                     )
                                                 }
-                                                className="rounded-[12px] border border-white/10 bg-[#171d28] px-3 py-2 text-xs font-medium text-[#dce6fb]"
+                                                className="rounded-[12px] border border-border bg-muted px-3 py-2 text-xs font-medium text-foreground"
                                             >
                                                 Clear extension
                                             </button>
@@ -1325,11 +1423,11 @@ export default function AdminUserShowPage({
                                 </div>
 
                                 {!isCurrentAdmin ? (
-                                    <div className="rounded-[18px] border border-[#ff6269]/20 bg-[#2a1621] px-5 py-5">
-                                        <div className="text-[15px] font-semibold text-white">
+                                    <div className="rounded-xl border border-negative/25 bg-negative/10 px-5 py-5">
+                                        <div className="text-[15px] font-semibold text-foreground">
                                             Danger zone
                                         </div>
-                                        <div className="mt-2 text-[14px] text-[#ffd4d7]">
+                                        <div className="mt-2 text-[14px] text-negative">
                                             Delete the account and workspace
                                             data. Any current Stripe
                                             subscription is cancelled
@@ -1337,18 +1435,22 @@ export default function AdminUserShowPage({
                                         </div>
                                         <button
                                             type="button"
-                                            onClick={() => {
+                                            onClick={async () => {
                                                 if (
-                                                    window.confirm(
-                                                        `Delete user "${account.email}"? This also deletes monitors, incidents, status pages, and workspace data.`,
-                                                    )
+                                                    await confirmAction({
+                                                        title: 'Delete account?',
+                                                        description: `Permanently delete ${account.email} and their workspace, including monitors, incidents and status pages.`,
+                                                        confirmLabel:
+                                                            'Delete account',
+                                                        destructive: true,
+                                                    })
                                                 ) {
                                                     router.delete(
                                                         `/admin/users/${account.id}`,
                                                     );
                                                 }
                                             }}
-                                            className="mt-4 inline-flex items-center gap-2 rounded-[14px] border border-[#ff6269]/25 bg-[#231320] px-4 py-2.5 text-sm text-[#ffd4d7]"
+                                            className="mt-4 inline-flex items-center gap-2 rounded-lg border border-negative/25 bg-negative/10 px-4 py-2.5 text-sm text-negative"
                                         >
                                             <Trash2 className="size-4" />
                                             Delete account
@@ -1357,38 +1459,43 @@ export default function AdminUserShowPage({
                                 ) : null}
                             </div>
                         </PageCard>
+                    )}
 
-                        <PageCard className="space-y-5 p-6">
+                    {section === 'automation' && (
+                        <PageCard
+                            id="account-panel-automation"
+                            className="min-w-0 scroll-mt-20 space-y-5 p-4 sm:p-6"
+                        >
                             <SectionHeading
-                                title="Automation surface"
+                                title="Integrations and API tokens"
                                 description="Contacts, webhook integrations, and API tokens attached to this workspace."
                             />
 
-                            <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-1">
-                                <div className="rounded-[16px] bg-[#121821] px-4 py-4">
-                                    <div className="flex items-center gap-2 text-sm text-[#9ca7b9]">
-                                        <Mail className="size-4 text-[#7c8cff]" />
+                            <div className="grid gap-3 sm:grid-cols-3">
+                                <div className="rounded-xl bg-muted px-4 py-4">
+                                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                        <Mail className="size-4 text-brand-ink" />
                                         Contacts
                                     </div>
-                                    <div className="mt-2 text-[20px] font-semibold text-white">
+                                    <div className="mt-2 text-[20px] font-semibold text-foreground">
                                         {usage.contacts}
                                     </div>
                                 </div>
-                                <div className="rounded-[16px] bg-[#121821] px-4 py-4">
-                                    <div className="flex items-center gap-2 text-sm text-[#9ca7b9]">
-                                        <Cable className="size-4 text-[#7c8cff]" />
+                                <div className="rounded-xl bg-muted px-4 py-4">
+                                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                        <Cable className="size-4 text-brand-ink" />
                                         Integrations
                                     </div>
-                                    <div className="mt-2 text-[20px] font-semibold text-white">
+                                    <div className="mt-2 text-[20px] font-semibold text-foreground">
                                         {usage.integrations}
                                     </div>
                                 </div>
-                                <div className="rounded-[16px] bg-[#121821] px-4 py-4">
-                                    <div className="flex items-center gap-2 text-sm text-[#9ca7b9]">
-                                        <KeyRound className="size-4 text-[#7c8cff]" />
+                                <div className="rounded-xl bg-muted px-4 py-4">
+                                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                        <KeyRound className="size-4 text-brand-ink" />
                                         API tokens
                                     </div>
-                                    <div className="mt-2 text-[20px] font-semibold text-white">
+                                    <div className="mt-2 text-[20px] font-semibold text-foreground">
                                         {usage.apiTokens}
                                     </div>
                                 </div>
@@ -1396,23 +1503,23 @@ export default function AdminUserShowPage({
 
                             {contacts.length > 0 ? (
                                 <div className="space-y-3">
-                                    <div className="text-[15px] font-semibold text-white">
+                                    <div className="text-[15px] font-semibold text-foreground">
                                         Notification contacts
                                     </div>
                                     {contacts.map((contact) => (
                                         <div
                                             key={contact.id}
-                                            className="rounded-[16px] bg-[#121821] px-4 py-4 text-[13px] text-[#9ca7b9]"
+                                            className="rounded-xl bg-muted px-4 py-4 text-[13px] text-muted-foreground"
                                         >
-                                            <div className="flex flex-wrap items-center gap-2 text-[14px] font-medium text-white">
+                                            <div className="flex flex-wrap items-center gap-2 text-[14px] font-medium text-foreground">
                                                 <span>{contact.name}</span>
                                                 {contact.isPrimary ? (
-                                                    <span className="rounded-full bg-[#171c33] px-2 py-1 text-[11px] tracking-[0.16em] text-[#dbe1ff] uppercase">
+                                                    <span className="rounded-full bg-primary/20 px-2 py-1 text-[11px] tracking-[0.16em] text-brand-ink uppercase">
                                                         Primary
                                                     </span>
                                                 ) : null}
                                                 {!contact.enabled ? (
-                                                    <span className="rounded-full bg-[#231320] px-2 py-1 text-[11px] tracking-[0.16em] text-[#ffd4d7] uppercase">
+                                                    <span className="rounded-full bg-negative/10 px-2 py-1 text-[11px] tracking-[0.16em] text-negative uppercase">
                                                         Disabled
                                                     </span>
                                                 ) : null}
@@ -1420,7 +1527,7 @@ export default function AdminUserShowPage({
                                             <div className="mt-1 break-all">
                                                 {contact.email}
                                             </div>
-                                            <div className="mt-2 text-white">
+                                            <div className="mt-2 text-foreground">
                                                 {contact.monitorNames.join(
                                                     ', ',
                                                 ) || 'No monitors assigned'}
@@ -1432,30 +1539,30 @@ export default function AdminUserShowPage({
 
                             {integrations.length > 0 ? (
                                 <div className="space-y-3">
-                                    <div className="text-[15px] font-semibold text-white">
+                                    <div className="text-[15px] font-semibold text-foreground">
                                         Webhook integrations
                                     </div>
                                     {integrations.map((integration) => (
                                         <div
                                             key={integration.id}
-                                            className="rounded-[16px] bg-[#121821] px-4 py-4 text-[13px] text-[#9ca7b9]"
+                                            className="rounded-xl bg-muted px-4 py-4 text-[13px] text-muted-foreground"
                                         >
-                                            <div className="flex flex-wrap items-center gap-2 text-[14px] font-medium text-white">
+                                            <div className="flex flex-wrap items-center gap-2 text-[14px] font-medium text-foreground">
                                                 <span>{integration.name}</span>
-                                                <span className="rounded-full bg-[#171c33] px-2 py-1 text-[11px] tracking-[0.16em] text-[#dbe1ff] uppercase">
+                                                <span className="rounded-full bg-primary/20 px-2 py-1 text-[11px] tracking-[0.16em] text-brand-ink uppercase">
                                                     {integration.status}
                                                 </span>
                                             </div>
                                             <div className="mt-1">
                                                 {integration.provider}
                                             </div>
-                                            <div className="mt-2 text-white">
+                                            <div className="mt-2 text-foreground">
                                                 {integration.events.join(
                                                     ', ',
                                                 ) || 'All events'}
                                             </div>
                                             {integration.lastError ? (
-                                                <div className="mt-2 text-[#ffd4d7]">
+                                                <div className="mt-2 text-negative">
                                                     {integration.lastError}
                                                 </div>
                                             ) : null}
@@ -1466,15 +1573,15 @@ export default function AdminUserShowPage({
 
                             {apiTokens.length > 0 ? (
                                 <div className="space-y-3">
-                                    <div className="text-[15px] font-semibold text-white">
+                                    <div className="text-[15px] font-semibold text-foreground">
                                         API tokens
                                     </div>
                                     {apiTokens.map((token) => (
                                         <div
                                             key={token.id}
-                                            className="rounded-[16px] bg-[#121821] px-4 py-4 text-[13px] text-[#9ca7b9]"
+                                            className="rounded-xl bg-muted px-4 py-4 text-[13px] text-muted-foreground"
                                         >
-                                            <div className="text-[14px] font-medium text-white">
+                                            <div className="text-[14px] font-medium text-foreground">
                                                 {token.name}
                                             </div>
                                             <div className="mt-1">
@@ -1489,28 +1596,33 @@ export default function AdminUserShowPage({
                                 </div>
                             ) : null}
                         </PageCard>
+                    )}
 
-                        <PageCard className="space-y-5 p-6">
+                    {section === 'people' && (
+                        <PageCard
+                            id="account-panel-people"
+                            className="min-w-0 scroll-mt-20 space-y-5 p-4 sm:p-6"
+                        >
                             <SectionHeading
                                 title="Workspace people and sessions"
                                 description="Recent membership invites and the latest tracked sessions for this account."
                             />
 
-                            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
-                                <div className="rounded-[16px] bg-[#121821] px-4 py-4">
-                                    <div className="flex items-center gap-2 text-sm text-[#9ca7b9]">
-                                        <Users className="size-4 text-[#7c8cff]" />
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                <div className="rounded-xl bg-muted px-4 py-4">
+                                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                        <Users className="size-4 text-brand-ink" />
                                         Team members
                                     </div>
-                                    <div className="mt-2 text-[20px] font-semibold text-white">
+                                    <div className="mt-2 text-[20px] font-semibold text-foreground">
                                         {usage.acceptedMembers}
                                     </div>
                                 </div>
-                                <div className="rounded-[16px] bg-[#121821] px-4 py-4">
-                                    <div className="text-sm text-[#9ca7b9]">
+                                <div className="rounded-xl bg-muted px-4 py-4">
+                                    <div className="text-sm text-muted-foreground">
                                         Pending invites
                                     </div>
-                                    <div className="mt-2 text-[20px] font-semibold text-white">
+                                    <div className="mt-2 text-[20px] font-semibold text-foreground">
                                         {usage.pendingInvitations}
                                     </div>
                                 </div>
@@ -1521,14 +1633,14 @@ export default function AdminUserShowPage({
                                     {team.map((member) => (
                                         <div
                                             key={member.id}
-                                            className="rounded-[16px] bg-[#121821] px-4 py-4 text-[13px] text-[#9ca7b9]"
+                                            className="rounded-xl bg-muted px-4 py-4 text-[13px] text-muted-foreground"
                                         >
-                                            <div className="flex flex-wrap items-center gap-2 text-[14px] font-medium text-white">
+                                            <div className="flex flex-wrap items-center gap-2 text-[14px] font-medium text-foreground">
                                                 <span>
                                                     {member.memberName ??
                                                         member.email}
                                                 </span>
-                                                <span className="rounded-full bg-[#171c33] px-2 py-1 text-[11px] tracking-[0.16em] text-[#dbe1ff] uppercase">
+                                                <span className="rounded-full bg-primary/20 px-2 py-1 text-[11px] tracking-[0.16em] text-brand-ink uppercase">
                                                     {member.status}
                                                 </span>
                                             </div>
@@ -1553,9 +1665,9 @@ export default function AdminUserShowPage({
                                     {sessions.map((session) => (
                                         <div
                                             key={session.id}
-                                            className="rounded-[16px] bg-[#121821] px-4 py-4 text-[13px] text-[#9ca7b9]"
+                                            className="rounded-xl bg-muted px-4 py-4 text-[13px] text-muted-foreground"
                                         >
-                                            <div className="flex flex-wrap items-center gap-2 text-[14px] font-medium text-white">
+                                            <div className="flex flex-wrap items-center gap-2 text-[14px] font-medium text-foreground">
                                                 <span>
                                                     {session.lastActiveLabel}
                                                 </span>
@@ -1563,8 +1675,8 @@ export default function AdminUserShowPage({
                                                     className={cn(
                                                         'rounded-full px-2 py-1 text-[11px] tracking-[0.16em] uppercase',
                                                         session.active
-                                                            ? 'bg-[#0f2527] text-[#9de5e0]'
-                                                            : 'bg-[#231320] text-[#ffd4d7]',
+                                                            ? 'bg-positive/10 text-positive'
+                                                            : 'bg-negative/10 text-negative',
                                                     )}
                                                 >
                                                     {session.active
@@ -1589,8 +1701,13 @@ export default function AdminUserShowPage({
                                 </div>
                             ) : null}
                         </PageCard>
+                    )}
 
-                        <PageCard className="space-y-5 p-6">
+                    {section === 'activity' && (
+                        <PageCard
+                            id="account-panel-activity"
+                            className="min-w-0 scroll-mt-20 space-y-5 p-4 sm:p-6"
+                        >
                             <SectionHeading
                                 title="Recent activity"
                                 description="Recent incidents and outgoing notifications for support context."
@@ -1598,25 +1715,25 @@ export default function AdminUserShowPage({
 
                             <div className="space-y-3">
                                 {recentIncidents.length === 0 ? (
-                                    <div className="rounded-[16px] bg-[#121821] px-4 py-4 text-[14px] text-[#9ca7b9]">
+                                    <div className="rounded-xl bg-muted px-4 py-4 text-[14px] text-muted-foreground">
                                         No recent incidents for this account.
                                     </div>
                                 ) : (
                                     recentIncidents.map((incident) => (
                                         <div
                                             key={incident.id}
-                                            className="rounded-[16px] bg-[#121821] px-4 py-4 text-[13px] text-[#9ca7b9]"
+                                            className="rounded-xl bg-muted px-4 py-4 text-[13px] text-muted-foreground"
                                         >
-                                            <div className="flex flex-wrap items-center gap-2 text-[14px] font-medium text-white">
+                                            <div className="flex flex-wrap items-center gap-2 text-[14px] font-medium text-foreground">
                                                 <span>
                                                     {incident.monitor ??
                                                         'Unknown monitor'}
                                                 </span>
-                                                <span className="rounded-full bg-[#171c33] px-2 py-1 text-[11px] tracking-[0.16em] text-[#dbe1ff] uppercase">
+                                                <span className="rounded-full bg-primary/20 px-2 py-1 text-[11px] tracking-[0.16em] text-brand-ink uppercase">
                                                     {incident.status}
                                                 </span>
                                             </div>
-                                            <div className="mt-2 text-white">
+                                            <div className="mt-2 text-foreground">
                                                 {incident.reason}
                                             </div>
                                             <div className="mt-2">
@@ -1637,7 +1754,7 @@ export default function AdminUserShowPage({
 
                             <div className="space-y-3">
                                 {recentNotifications.length === 0 ? (
-                                    <div className="rounded-[16px] bg-[#121821] px-4 py-4 text-[14px] text-[#9ca7b9]">
+                                    <div className="rounded-xl bg-muted px-4 py-4 text-[14px] text-muted-foreground">
                                         No recent notifications for this
                                         account.
                                     </div>
@@ -1645,15 +1762,15 @@ export default function AdminUserShowPage({
                                     recentNotifications.map((notification) => (
                                         <div
                                             key={notification.id}
-                                            className="rounded-[16px] bg-[#121821] px-4 py-4 text-[13px] text-[#9ca7b9]"
+                                            className="rounded-xl bg-muted px-4 py-4 text-[13px] text-muted-foreground"
                                         >
-                                            <div className="flex flex-wrap items-center gap-2 text-[14px] font-medium text-white">
+                                            <div className="flex flex-wrap items-center gap-2 text-[14px] font-medium text-foreground">
                                                 <span>{notification.type}</span>
-                                                <span className="rounded-full bg-[#171c33] px-2 py-1 text-[11px] tracking-[0.16em] text-[#dbe1ff] uppercase">
+                                                <span className="rounded-full bg-primary/20 px-2 py-1 text-[11px] tracking-[0.16em] text-brand-ink uppercase">
                                                     {notification.status}
                                                 </span>
                                             </div>
-                                            <div className="mt-2 text-white">
+                                            <div className="mt-2 text-foreground">
                                                 {notification.subject}
                                             </div>
                                             <div className="mt-2">
@@ -1667,7 +1784,7 @@ export default function AdminUserShowPage({
                                                     'Unknown time'}
                                             </div>
                                             {notification.failureMessage ? (
-                                                <div className="mt-2 text-[#ffd4d7]">
+                                                <div className="mt-2 text-negative">
                                                     {
                                                         notification.failureMessage
                                                     }
@@ -1678,7 +1795,7 @@ export default function AdminUserShowPage({
                                 )}
                             </div>
                         </PageCard>
-                    </aside>
+                    )}
                 </div>
             </div>
         </MonitoringLayout>

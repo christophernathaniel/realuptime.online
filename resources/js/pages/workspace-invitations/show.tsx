@@ -24,24 +24,32 @@ export default function WorkspaceInvitation({
         <MonitoringLayout>
             <Head title="Workspace invitation" />
 
-            <main className="mx-auto flex min-h-[70vh] w-full max-w-2xl items-center px-4 py-10 sm:px-6">
+            <section
+                aria-labelledby="invitation-title"
+                className="mx-auto flex min-h-[60vh] w-full max-w-xl items-center py-8"
+            >
                 <PageCard className="w-full p-6 sm:p-8">
                     <div className="flex items-start gap-4">
-                        <div className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#101b2f] text-[#9bb4ff]">
+                        <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/25 text-brand-ink">
                             <UserPlus className="size-5" />
                         </div>
                         <div className="min-w-0">
-                            <h1 className="text-[24px] font-semibold text-white">
+                            <h1
+                                id="invitation-title"
+                                className="font-display text-3xl leading-tight break-words text-foreground"
+                            >
                                 Join {invitation.workspaceName}
                             </h1>
-                            <p className={`mt-2 ${surfaceMutedTextClass}`}>
+                            <p
+                                className={`mt-2 break-words ${surfaceMutedTextClass}`}
+                            >
                                 This invitation was issued to{' '}
                                 {invitation.invitedEmail}.
                             </p>
                         </div>
                     </div>
 
-                    <div className="mt-7 border-t border-white/8 pt-6">
+                    <div className="mt-7 border-t border-border pt-6">
                         {invitation.canAccept ? (
                             <Form action={invitation.acceptUrl} method="post">
                                 {({ processing }) => (
@@ -55,14 +63,16 @@ export default function WorkspaceInvitation({
                                 )}
                             </Form>
                         ) : (
-                            <p className={surfaceMutedTextClass}>
+                            <p
+                                className={`break-words ${surfaceMutedTextClass}`}
+                            >
                                 Sign in with {invitation.invitedEmail} to accept
                                 this invitation.
                             </p>
                         )}
                     </div>
                 </PageCard>
-            </main>
+            </section>
         </MonitoringLayout>
     );
 }

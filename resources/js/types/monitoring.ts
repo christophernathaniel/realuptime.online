@@ -58,6 +58,7 @@ export type AggregateWindowStats = {
 };
 
 export type ResponsePoint = {
+    bucketIndex?: number;
     label: string;
     shortLabel: string;
     value: number | null;

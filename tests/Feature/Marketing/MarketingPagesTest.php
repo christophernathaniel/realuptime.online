@@ -36,6 +36,23 @@ test('marketing pages render successfully', function () {
         ->assertInertia(fn (Assert $page) => $page->component('marketing/terms')->has('canRegister'));
 });
 
+test('public plan comparisons reflect the configured membership limits and prices', function (string $route) {
+    config([
+        'membership.plans.free.monitor_limit' => 3,
+        'membership.plans.premium.monthly_price_pence' => 2750,
+        'realuptime.dispatch.minimum_interval_seconds' => 120,
+    ]);
+
+    $this->get(route($route))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('plans', 3)
+            ->where('plans.0.monitorLimit', 3)
+            ->where('plans.1.monthlyPricePence', 2750)
+            ->where('plans.1.intervalSeconds', 120)
+        );
+})->with(['home', 'pricing']);
+
 test('invalid feature pages return not found', function () {
     $this->get(route('features.show', ['slug' => 'not-a-feature']))
         ->assertNotFound()
@@ -59,5 +76,8 @@ test('sitemap route renders public marketing urls', function () {
 test('unknown web routes render the custom not found page', function () {
     $this->get('/this-page-does-not-exist')
         ->assertNotFound()
-        ->assertInertia(fn (Assert $page) => $page->component('errors/not-found')->has('canRegister'));
+        ->assertInertia(fn (Assert $page) => $page->component('errors/not-found')
+            ->where('auth.user', null)
+            ->where('appUrl', config('app.url'))
+            ->has('canRegister'));
 });

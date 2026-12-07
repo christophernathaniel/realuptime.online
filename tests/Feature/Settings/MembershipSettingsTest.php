@@ -15,7 +15,13 @@ it('renders the membership settings page', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->component('settings/membership')
             ->where('membership.currentPlan.value', 'premium')
-            ->where('membership.currentPlan.monitorLimit', 50)
+            ->where('membership.currentPlan.priceLabel', '£25.00 / month')
+            ->where('membership.currentPlan.monitorLimit', 25)
+            ->where('membership.plans.0.monitorLimit', 2)
+            ->where('membership.plans.1.priceLabel', '£25.00 / month')
+            ->where('membership.plans.1.monitorLimit', 25)
+            ->where('membership.plans.2.priceLabel', '£60.00 / month')
+            ->where('membership.plans.2.monitorLimit', 200)
             ->where('membership.currentPlan.advancedFeaturesUnlocked', true));
 });
 
@@ -29,7 +35,7 @@ it('renders the actual membership plan for platform admins', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->component('settings/membership')
             ->where('membership.currentPlan.label', 'Free')
-            ->where('membership.currentPlan.monitorLimitLabel', '10')
+            ->where('membership.currentPlan.monitorLimitLabel', '2')
             ->where('membership.currentPlan.priceLabel', 'Free')
             ->where('membership.currentPlan.isAdmin', true));
 });
